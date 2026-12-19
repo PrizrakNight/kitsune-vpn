@@ -1,0 +1,75 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kitsune/src/services/security_auditor.dart';
+import 'package:kitsune/src/services/server_access.dart';
+import 'package:kitsune/src/services/ssh_client.dart';
+
+/// Runs against a disposable SSH server described by `KITSUNE_TEST_SSH`
+/// (`host:port:password`); skipped when the variable is not set.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  final target = Platform.environment['KITSUNE_TEST_SSH']?.split(':');
+  final skip = target == null || target.length != 3 ? 'KITSUNE_TEST_SSH is not set' : null;
+  final host = target?[0] ?? '';
+  final port = int.tryParse(target?[1] ?? '') ?? 22;
+  final password = target?[2] ?? '';
+  const access = ServerAccess();
+
+  for (final user in ['root', 'deploy']) {
+    test('password sign-in installs a working key for $user', () async {
+      final stages = <AccessStage>[];
+      final server = await access.addWithPassword(
+        host: host,
+        port: port,
+        username: user,
+        password: password,
+        onStage: stages.add,
+      );
+      expect(stages, AccessStage.values);
+      expect(server.hostKeyFingerprint, isNotEmpty);
+      expect(server.publicKeyBody, startsWith('ssh-ed25519 '));
+
+      final connection = await access.connect(server);
+      try {
+        await connection.ensureRoot();
+        final whoami = await connection.run(connection.asRoot('id -u'));
+        expect(whoami.stdout.trim(), '0');
+
+        await connection.run('mkdir -p kitsune-test');
+        await connection.upload('kitsune-test/hello.txt', "it's a test\n");
+        final echo = await connection.run('cat kitsune-test/hello.txt');
+        expect(echo.stdout, "it's a test\n");
+
+        final piped = await connection.run('wc -c', stdin: 'abc');
+        expect(piped.stdout.trim(), '3');
+      } finally {
+        connection.close();
+      }
+
+      final again = await access.addWithKey(
+        host: host,
+        port: port,
+        username: user,
+        privateKeyPem: server.privateKeyPem,
+      );
+      expect(again.publicKeyBody, server.publicKeyBody);
+    }, skip: skip);
+  }
+
+  test('a wrong password is reported as an authentication failure', () async {
+    await expectLater(
+      access.addWithPassword(host: host, port: port, username: 'root', password: 'wrong-password'),
+      throwsA(isA<SshException>().having((e) => e.failure, 'failure', SshFailure.authFailed)),
+    );
+  }, skip: skip);
+
+  test('security audit returns a score', () async {
+    final server = await access.addWithPassword(host: host, port: port, username: 'root', password: password);
+    final report = await const SecurityAuditor().audit(server);
+    expect(report.score, inInclusiveRange(0, 100));
+    expect(report.checks, isNotEmpty);
+    expect(report.issues.map((c) => c.id), contains('ssh_password'));
+  }, skip: skip);
+}
