@@ -98,7 +98,8 @@ keyPassword=...
 
 ### Releases
 
-Pushing a tag such as `v0.1.0` builds the APKs and attaches them to a GitHub release.
+Pushing a tag such as `v0.1.0`, or running the Android workflow manually with **release** checked,
+builds the APKs and publishes them as a GitHub release tagged with the version from `app/pubspec.yaml`.
 
 ## Using the server scripts without the app
 
