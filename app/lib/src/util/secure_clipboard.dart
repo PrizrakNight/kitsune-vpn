@@ -1,0 +1,14 @@
+import 'package:flutter/services.dart';
+
+const MethodChannel _channel = MethodChannel('io.github.prizraknight.kitsune/clipboard');
+
+/// Copies [text] marked as sensitive, so Android hides it in clipboard previews.
+///
+/// Falls back to a regular copy where the platform channel is unavailable.
+Future<void> copySensitive(String text) async {
+  try {
+    await _channel.invokeMethod<void>('copySensitive', {'text': text});
+  } on MissingPluginException {
+    await Clipboard.setData(ClipboardData(text: text));
+  }
+}

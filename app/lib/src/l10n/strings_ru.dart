@@ -310,6 +310,8 @@ class RuStrings extends AppStrings {
     'port_busy': 'Порт {port}/{proto} занят процессом «{process}». Остановите его и повторите.',
     'xray_not_running': 'Xray не запустился.',
     'hy_install_failed': 'Hysteria2 не установилась.',
+    'download_failed': 'Не удалось скачать {url}. Проверьте доступ сервера в интернет.',
+    'checksum_mismatch': 'Файл с {url} не прошёл проверку целостности и не использован.',
     'hy_user_missing': 'Установщик Hysteria2 не создал служебного пользователя.',
     'hy_not_running': 'Hysteria2 не запустилась.',
     'client_config_rejected': 'Xray отверг сгенерированный клиентский конфиг.',
@@ -441,7 +443,7 @@ class RuStrings extends AppStrings {
   @override
   Map<String, String> get checkIssueTitles => const {
     'ssh_password': 'Вход по паролю разрешён',
-    'foreign_keys': 'Чужие SSH-ключи: {count}',
+    'foreign_keys': 'Другие SSH-ключи: {count}',
     'firewall': 'Файрвол выключен',
     'open_ports': 'Открытые порты: {ports}',
     'fail2ban': 'Нет защиты от перебора',
@@ -452,6 +454,8 @@ class RuStrings extends AppStrings {
     'xray_logs': 'Xray записывает посещения',
     'hoster_agent': 'Работает агент хостера',
     'time_sync': 'Время не синхронизировано',
+    'secret_files': 'Ключи VPN доступны всем',
+    'vpn_updates': 'VPN устарел',
     'ssh_port': 'SSH на стандартном порту 22',
     'sudo_users': 'Пользователи с sudo: {users}',
   };
@@ -459,7 +463,7 @@ class RuStrings extends AppStrings {
   @override
   Map<String, String> get checkIssueDetails => const {
     'ssh_password': 'Пароли подбирают боты круглые сутки. Вход по ключу у вас уже есть — пароль можно запретить.',
-    'foreign_keys': 'Сервер принимает ключи, созданные не Kitsune: {keys}. Если вы их не добавляли, по ним можно войти в обход вас.',
+    'foreign_keys': 'Кроме этого телефона, сервер принимает ключи: {keys}. Оставьте знакомые, например ключ компьютера; по незнакомым можно войти в обход вас.',
     'firewall': 'Любой сервис на сервере виден из интернета. UFW оставит открытыми только SSH и VPN.',
     'open_ports': 'Видны из интернета: {services}. Закроем их в файрволе, локально они продолжат работать.',
     'fail2ban': 'Никто не блокирует адреса, которые подбирают доступ к SSH.',
@@ -470,6 +474,9 @@ class RuStrings extends AppStrings {
     'xray_logs': 'В журнал Xray попадают адреса сайтов, которые вы открываете через VPN.',
     'hoster_agent': 'qemu-guest-agent позволяет хостеру выполнять команды на сервере. Отключение может сломать сброс пароля в панели хостера.',
     'time_sync': 'REALITY чувствителен к расхождению часов: VPN может не подключиться.',
+    'secret_files':
+        'Любой пользователь сервера или взломанная служба может прочитать ключи VPN из: {files}. Доступ останется только у root и служб VPN.',
+    'vpn_updates': 'Новые версии: {versions}. Нажмите «Переустановить» в меню сервера — ключи и конфиги клиентов сохранятся.',
     'ssh_port': 'Сама по себе это не защита, но смена порта убирает шум сканеров из журналов. Меняется вручную.',
     'sudo_users': 'Убедитесь, что знаете каждого. Kitsune не удаляет пользователей.',
   };
@@ -477,7 +484,7 @@ class RuStrings extends AppStrings {
   @override
   Map<String, String> get checkOkTitles => const {
     'ssh_password': 'Вход только по ключу',
-    'foreign_keys': 'Чужих ключей нет',
+    'foreign_keys': 'Других ключей нет',
     'firewall': 'Файрвол активен',
     'open_ports': 'Лишних портов нет',
     'fail2ban': 'fail2ban работает',
@@ -488,6 +495,8 @@ class RuStrings extends AppStrings {
     'xray_logs': 'Логи Xray выключены',
     'hoster_agent': 'Агента хостера нет',
     'time_sync': 'Время точное',
+    'secret_files': 'Ключи VPN защищены',
+    'vpn_updates': 'VPN последней версии',
   };
 
   @override
@@ -518,7 +527,7 @@ class RuStrings extends AppStrings {
   @override
   Map<String, String> get fixDescriptions => const {
     'ssh_password': 'Отключим вход в SSH по паролю. Ваш ключ продолжит работать.',
-    'foreign_keys': 'Удалим чужие ключи из authorized_keys. Резервная копия останется на сервере.',
+    'foreign_keys': 'Удалим все ключи, кроме ключа этого телефона. Резервная копия останется на сервере.',
     'firewall': 'Включим UFW и оставим открытыми только SSH и порты VPN.',
     'open_ports': 'Закроем лишние порты в файрволе.',
     'fail2ban': 'Установим fail2ban — он блокирует адреса, подбирающие пароль к SSH.',
@@ -529,6 +538,7 @@ class RuStrings extends AppStrings {
     'xray_logs': 'Отключим журнал посещений Xray и удалим старый.',
     'hoster_agent': 'Остановим и отключим агент хостинга.',
     'time_sync': 'Включим синхронизацию времени.',
+    'secret_files': 'Разрешим читать файлы с ключами только root и службам VPN.',
   };
 
   @override
@@ -543,6 +553,8 @@ class RuStrings extends AppStrings {
     'rebooting': 'Сервер перезагружается. VPN вернётся примерно через минуту.',
     'journald_limited': 'Журналы хранятся не дольше суток.',
     'xray_logs_off': 'Журнал посещений Xray отключён.',
+    'secret_files_protected': 'Доступ к ключам VPN теперь только у root и служб VPN.',
+    'service_failed': 'Служба VPN не запустилась с новыми правами, поэтому они возвращены.',
     'agent_off': 'Агент хостера отключён.',
     'ntp_on': 'Синхронизация времени включена.',
     'already_ok': 'Уже исправлено.',

@@ -17,8 +17,12 @@ class GeneratedKey {
   String get authorizedKeysLine => 'ssh-ed25519 $publicKeyBody $comment';
 }
 
-/// Creates a new unencrypted ed25519 key whose comment marks it as Kitsune's.
-GeneratedKey generateEd25519Key({String comment = 'kitsune@android'}) {
+/// Creates a new unencrypted ed25519 key.
+///
+/// The default comment names the app and the creation date, so the key can be
+/// recognized in `authorized_keys`.
+GeneratedKey generateEd25519Key({String? comment}) {
+  comment ??= 'kitsune@android-${DateTime.now().toIso8601String().substring(0, 10)}';
   final signingKey = ed25519.SigningKey.generate();
   final pair = OpenSSHEd25519KeyPair(signingKey.verifyKey.asTypedList, signingKey.asTypedList, comment);
   return GeneratedKey(

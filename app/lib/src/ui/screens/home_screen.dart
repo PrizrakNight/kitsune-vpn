@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_strings.dart';
@@ -6,6 +5,7 @@ import '../../models/server.dart';
 import '../../state/server_store.dart';
 import '../../theme/kitsune_theme.dart';
 import '../../theme/palette.dart';
+import '../../util/secure_clipboard.dart';
 import '../config_text.dart';
 import '../widgets/common.dart';
 import '../widgets/visuals.dart';
@@ -222,7 +222,7 @@ class _ServerCard extends StatelessWidget {
   );
 
   Future<void> _copy(BuildContext context, ClientProfile profile) async {
-    await Clipboard.setData(ClipboardData(text: configText(profile, ConfigFormat.smart)));
+    await copySensitive(configText(profile, ConfigFormat.smart));
     if (context.mounted) showMessage(context, AppStrings.of(context).pasteHintJson);
   }
 }

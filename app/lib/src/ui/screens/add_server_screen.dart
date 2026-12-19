@@ -178,6 +178,7 @@ class _AddServerScreenState extends State<AddServerScreen> {
     maxLines: obscure ? 1 : maxLines,
     autocorrect: false,
     enableSuggestions: false,
+    enableIMEPersonalizedLearning: false,
     validator: validator,
     style: TextStyle(
       fontFamily: mono ? Fonts.mono : null,
@@ -204,7 +205,9 @@ class _AddServerScreenState extends State<AddServerScreen> {
   Future<void> _pasteKey() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final text = data?.text;
-    if (text != null && text.isNotEmpty) _privateKey.text = text.trim();
+    if (text == null || text.isEmpty) return;
+    _privateKey.text = text.trim();
+    await Clipboard.setData(const ClipboardData(text: ''));
   }
 
   Future<void> _submit() async {

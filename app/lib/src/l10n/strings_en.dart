@@ -304,6 +304,8 @@ class EnStrings extends AppStrings {
     'port_busy': 'Port {port}/{proto} is used by "{process}". Stop that service and retry.',
     'xray_not_running': 'Xray did not start.',
     'hy_install_failed': 'Hysteria2 was not installed.',
+    'download_failed': 'Could not download {url}. Check the server\'s internet access.',
+    'checksum_mismatch': 'The download from {url} failed its integrity check and was not used.',
     'hy_user_missing': 'The Hysteria2 installer did not create its service user.',
     'hy_not_running': 'Hysteria2 did not start.',
     'client_config_rejected': 'Xray rejected the generated client config.',
@@ -439,7 +441,7 @@ class EnStrings extends AppStrings {
   @override
   Map<String, String> get checkIssueTitles => const {
     'ssh_password': 'Password sign-in is enabled',
-    'foreign_keys': 'Foreign SSH keys: {count}',
+    'foreign_keys': 'Other SSH keys: {count}',
     'firewall': 'Firewall is off',
     'open_ports': 'Open ports: {ports}',
     'fail2ban': 'No brute-force protection',
@@ -450,6 +452,8 @@ class EnStrings extends AppStrings {
     'xray_logs': 'Xray logs visited sites',
     'hoster_agent': 'Hosting provider agent is running',
     'time_sync': 'Clock is not synchronized',
+    'secret_files': 'VPN keys are readable by everyone',
+    'vpn_updates': 'VPN software is outdated',
     'ssh_port': 'SSH on the default port 22',
     'sudo_users': 'Users with sudo: {users}',
   };
@@ -458,7 +462,7 @@ class EnStrings extends AppStrings {
   Map<String, String> get checkIssueDetails => const {
     'ssh_password':
         'Bots try passwords around the clock. You already sign in with a key, so passwords can be disabled.',
-    'foreign_keys': 'The server accepts keys not created by Kitsune: {keys}. If you did not add them, they allow signing in behind your back.',
+    'foreign_keys': 'Besides this phone, the server accepts these keys: {keys}. Keep the ones you know, such as your computer\'s; unknown keys allow signing in behind your back.',
     'firewall': 'Every service on the server is reachable from the internet. UFW will keep only SSH and VPN open.',
     'open_ports':
         'Reachable from the internet: {services}. They will be closed in the firewall and keep working locally.',
@@ -470,6 +474,9 @@ class EnStrings extends AppStrings {
     'xray_logs': 'Addresses of the sites you open through the VPN end up in the Xray log.',
     'hoster_agent': 'qemu-guest-agent lets the provider run commands on the server. Disabling it may break password reset in the provider\'s panel.',
     'time_sync': 'REALITY is sensitive to clock drift: the VPN may fail to connect.',
+    'secret_files':
+        'Any local user or hacked service can read VPN keys from: {files}. Access will be limited to root and the VPN services.',
+    'vpn_updates': 'New versions: {versions}. Use Reinstall in the server menu: keys and client configs stay the same.',
     'ssh_port': 'Not protection by itself, but it removes scanner noise from the logs. Change it manually.',
     'sudo_users': 'Make sure you know each of them. Kitsune never removes users.',
   };
@@ -477,7 +484,7 @@ class EnStrings extends AppStrings {
   @override
   Map<String, String> get checkOkTitles => const {
     'ssh_password': 'Key-only sign-in',
-    'foreign_keys': 'No foreign keys',
+    'foreign_keys': 'No other keys',
     'firewall': 'Firewall active',
     'open_ports': 'No extra open ports',
     'fail2ban': 'fail2ban running',
@@ -488,6 +495,8 @@ class EnStrings extends AppStrings {
     'xray_logs': 'Xray logs off',
     'hoster_agent': 'No provider agent',
     'time_sync': 'Clock in sync',
+    'secret_files': 'VPN keys are protected',
+    'vpn_updates': 'VPN software is up to date',
   };
 
   @override
@@ -518,7 +527,7 @@ class EnStrings extends AppStrings {
   @override
   Map<String, String> get fixDescriptions => const {
     'ssh_password': 'Turn off password sign-in for SSH. Your key keeps working.',
-    'foreign_keys': 'Remove the foreign keys from authorized_keys. A backup copy is kept on the server.',
+    'foreign_keys': 'Remove every key except this phone\'s. A backup copy is kept on the server.',
     'firewall': 'Enable UFW and allow only SSH and the VPN ports.',
     'open_ports': 'Close the extra ports in the firewall.',
     'fail2ban': 'Install fail2ban to ban addresses that guess SSH credentials.',
@@ -529,6 +538,7 @@ class EnStrings extends AppStrings {
     'xray_logs': 'Turn off the Xray access log and delete the old one.',
     'hoster_agent': 'Stop and disable the hosting provider agent.',
     'time_sync': 'Enable clock synchronization.',
+    'secret_files': 'Allow only root and the VPN services to read the key files.',
   };
 
   @override
@@ -543,6 +553,8 @@ class EnStrings extends AppStrings {
     'rebooting': 'The server is rebooting. The VPN will be back in about a minute.',
     'journald_limited': 'Logs are kept for one day at most.',
     'xray_logs_off': 'Xray access log disabled.',
+    'secret_files_protected': 'Access to VPN keys is limited to root and the VPN services.',
+    'service_failed': 'The VPN service did not start with the new permissions, so they were restored.',
     'agent_off': 'Provider agent disabled.',
     'ntp_on': 'Time synchronization enabled.',
     'already_ok': 'Already fixed.',

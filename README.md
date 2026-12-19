@@ -114,6 +114,15 @@ ssh -t root@SERVER 'bash kitsune-setup.sh params.env'
 Every parameter is optional; the full list is in [server/PROTOCOL.md](server/PROTOCOL.md).
 Client configs are written to `out/` next to the parameter file.
 
+## Security
+
+See [SECURITY.md](SECURITY.md) for the security model and how to report a vulnerability.
+
+The server installer pins the Xray and Hysteria2 install scripts to specific commits and checks
+their SHA-256 (`XRAY_INSTALLER_*` and `HY_INSTALLER_*` in `server/kitsune-setup.sh`). To move to a
+newer installer, review its diff, then update the commit in the URL and the hash together.
+The VPN binaries themselves always come from the latest upstream release.
+
 ## License
 
 [MIT](LICENSE). Bundled fonts (Inter, Space Grotesk, JetBrains Mono) are licensed under the
