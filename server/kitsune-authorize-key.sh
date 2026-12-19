@@ -1,0 +1,40 @@
+#!/bin/sh
+# Adds a public key to the authorized_keys file sshd actually reads and fixes the
+# permissions that make sshd silently ignore keys (StrictModes).
+# Usage: sh kitsune-authorize-key.sh 'ssh-ed25519 AAAA... kitsune@android'
+set -u
+umask 077
+
+PUB="${1:?usage: kitsune-authorize-key.sh '<authorized_keys line>'}"
+USER_NAME=$(id -un)
+HOME_DIR=$(getent passwd "$USER_NAME" | cut -d: -f6)
+[ -n "$HOME_DIR" ] || HOME_DIR=$HOME
+SSHD=$(command -v sshd || echo /usr/sbin/sshd)
+
+CONF=""
+[ "$(id -u)" = 0 ] && CONF=$($SSHD -T 2>/dev/null)
+
+FILE=$(printf '%s\n' "$CONF" | awk '$1=="authorizedkeysfile"{print $2; exit}')
+if [ -z "$FILE" ] || [ "$FILE" = none ]; then FILE=.ssh/authorized_keys; fi
+FILE=$(printf '%s' "$FILE" | sed "s|%h|$HOME_DIR|g; s|%u|$USER_NAME|g; s|%%|%|g")
+case $FILE in /*) ;; *) FILE="$HOME_DIR/$FILE" ;; esac
+
+mkdir -p "$(dirname "$FILE")"
+touch "$FILE"
+grep -qxF "$PUB" "$FILE" || printf '%s\n' "$PUB" >>"$FILE"
+chmod 600 "$FILE"
+chmod go-w "$HOME_DIR"
+[ -d "$HOME_DIR/.ssh" ] && chmod 700 "$HOME_DIR/.ssh"
+command -v restorecon >/dev/null 2>&1 && restorecon -R "$HOME_DIR/.ssh" 2>/dev/null
+
+if [ "$(id -u)" = 0 ] && printf '%s\n' "$CONF" | grep -qi '^pubkeyauthentication no'; then
+  if grep -qiE '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config.d/' /etc/ssh/sshd_config; then
+    printf 'PubkeyAuthentication yes\n' >/etc/ssh/sshd_config.d/00-kitsune-pubkey.conf
+  else
+    sed -i -E 's/^[[:space:]]*PubkeyAuthentication[[:space:]]+no/PubkeyAuthentication yes/I' /etc/ssh/sshd_config
+  fi
+  if $SSHD -t; then
+    systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || service ssh reload 2>/dev/null
+  fi
+fi
+exit 0

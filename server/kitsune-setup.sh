@@ -1,0 +1,701 @@
+#!/usr/bin/env bash
+# Kitsune server installer.
+#
+# Sets up Xray-core (VLESS + XHTTP + REALITY) with an optional Hysteria2 fallback,
+# hardens the host and produces ready-to-import client configs.
+# Supported: Debian 11+ / Ubuntu 20.04+, run as root.
+#
+# Usage: sudo bash kitsune-setup.sh params.env
+#
+# Human-readable progress is printed by default. With EVENTS=1 the script also emits
+# machine-readable lines "@@KITSUNE {json}" for the Kitsune app (see PROTOCOL.md).
+set -uo pipefail
+
+PARAMS="${1:?usage: kitsune-setup.sh params.env}"
+WORKDIR="$(cd -P "$(dirname "$PARAMS")" && pwd)"
+# shellcheck disable=SC1090
+source "$PARAMS"
+
+: "${DOMAIN:=}" "${EMAIL:=}" "${REALITY_SNI:=auto}" "${CLIENTS:=phone,pc}"
+: "${SSH_PORT:=22}" "${XRAY_PORT:=443}" "${HY_PORT:=443}" "${ENABLE_HY:=1}" "${HY_OBFS:=0}"
+: "${ENABLE_FW:=1}" "${DISABLE_PASSWORD:=0}" "${REGENERATE:=0}" "${TEST_SITES:=}" "${ADBLOCK:=0}"
+: "${EVENTS:=0}" "${SKIP:=}" "${AUTO:=0}"
+IFS=',' read -r -a CLIENT_LIST <<<"$CLIENTS"
+IFS=',' read -r -a TEST_LIST <<<"$TEST_SITES"
+
+STATE_DIR=/etc/kitsune
+LEGACY_STATE=/etc/protectedvpn/state.env
+STATE="$STATE_DIR/state.env"
+LOG=/var/log/kitsune-setup.log
+NOTES="$(mktemp)"; NOTES_TXT="$(mktemp)"
+WEBROOT=/var/www/kitsune
+NGINX_LOCAL_PORT=8443
+XRAY_BIN=/usr/local/bin/xray
+XRAY_CFG=/usr/local/etc/xray/config.json
+XRAY_CFG_NEW=/usr/local/etc/xray/config.new.json   # Xray detects the config format by extension
+SNI_CANDIDATES=(dl.google.com www.samsung.com github.com www.amazon.com www.cloudflare.com www.nvidia.com)
+export DEBIAN_FRONTEND=noninteractive
+
+B=$'\e[1m'; DIM=$'\e[2m'; CY=$'\e[36m'; GR=$'\e[32m'; YE=$'\e[33m'; RD=$'\e[31m'; R0=$'\e[0m'
+INTERACTIVE=0; [[ -t 1 && -r /dev/tty ]] && INTERACTIVE=1
+if [[ "$EVENTS" == 1 ]]; then INTERACTIVE=0; B=; DIM=; CY=; GR=; YE=; RD=; R0=; fi
+
+# ============================================================ JSON / events (no jq: it is installed later)
+jstr() { local s="$1"; s="${s//\\/\\\\}"; s="${s//\"/\\\"}"; s="${s//$'\t'/ }"; s="${s//$'\r'/}"; s="${s//$'\n'/\\n}"
+         printf '"%s"' "$(printf '%s' "$s" | tr -d '\000-\010\013\014\016-\037')"; }
+jarr_file() { local l first=1; printf '['; while IFS= read -r l; do (( first )) || printf ','; first=0; jstr "$l"; done <"$1"; printf ']'; }
+notes_json() { printf '['; [[ -s "$NOTES" ]] && paste -sd, "$NOTES" | tr -d '\n'; printf ']'; }
+ev() { [[ "$EVENTS" == 1 ]] && printf '@@KITSUNE %s\n' "$1"; return 0; }
+
+[[ $EUID -eq 0 ]] || { echo "${RD}Run as root.${R0}"; exit 1; }
+mkdir -p "$STATE_DIR"; chmod 700 "$STATE_DIR"; touch "$LOG"; chmod 600 "$LOG"
+# Reuse keys written by the previous installer so existing client links stay valid.
+[[ ! -f "$STATE" && -f "$LEGACY_STATE" ]] && cp -p "$LEGACY_STATE" "$STATE"
+[[ "$REGENERATE" == 1 ]] && rm -f "$STATE"
+
+# ============================================================ helpers
+declare -gA UUIDS=() HY_PASS=()
+DERIVED=(SERVER_IP SNI TARGET AUTO_SNI PRIVATE_KEY PUBLIC_KEY SHORT_ID XHTTP_PATH SUB_TOKEN HY_OBFS_PASS
+         HY_SNI HY_INSECURE HY_PIN MASQ_URL MASQ_REWRITE UUIDS HY_PASS)
+# shellcheck disable=SC1090
+load_state() { [[ -f "$STATE" ]] && source "$STATE"; return 0; }
+save_state() {
+  local v
+  for v in "${DERIVED[@]}"; do
+    [[ -n "${!v+x}" ]] || declare -p "$v" &>/dev/null || continue
+    declare -p "$v" 2>/dev/null
+  done | sed -e 's/^declare -- /declare -g /' -e 's/^declare -A /declare -gA /' -e 's/^declare -x /declare -gx /' >"$STATE.tmp"
+  mv "$STATE.tmp" "$STATE"; chmod 600 "$STATE"
+}
+
+# msg <info|warn|error> <code> <english text> [key=value ...]
+# The app localizes by code and args; the text is the English fallback and the CLI output.
+msg() {
+  local level="$1" code="$2" text="$3" a="" kv; shift 3
+  for kv in "$@"; do a+="${a:+,}$(jstr "${kv%%=*}"):$(jstr "${kv#*=}")"; done
+  printf '{"level":"%s","code":%s,"text":%s,"args":{%s}}\n' "$level" "$(jstr "$code")" "$(jstr "$text")" "$a" >>"$NOTES"
+  printf '%s\t%s\n' "$level" "$text" >>"$NOTES_TXT"
+}
+note()  { msg info "$@"; }
+warnn() { msg warn "$@"; }
+fail()  { msg error "$@"; exit 1; }
+uri()   { jq -rn --arg s "$1" '$s|@uri'; }
+apt_install() { apt-get install -y -o Dpkg::Progress-Fancy=0 --no-install-recommends "$@"; }
+
+SPIN='|/-\'
+activity() {
+  tail -c 400 "$LOG" 2>/dev/null | tr '\r' '\n' | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' \
+    | grep -av -e '^[[:space:]]*$' -e '^==== ' | tail -n1 | cut -c1-"$1"
+}
+print_notes() {
+  local level text
+  while IFS=$'\t' read -r level text; do
+    case "$level" in
+      warn)  echo "      ${YE}! ${text}${R0}" ;;
+      error) echo "      ${RD}> ${text}${R0}" ;;
+      *)     echo "      ${DIM}${text}${R0}" ;;
+    esac
+  done <"$NOTES_TXT"
+}
+step_log() { awk 'index($0,"==== ")==1{buf=""; next} {buf=buf $0 "\n"} END{printf "%s", buf}' "$LOG"; }
+
+TOTAL=0; CUR=0
+run_step() { # $1 = title, $2 = function, $3 = 1 if the step may be skipped
+  local title="$1" fn="$2" skippable="${3:-0}" rc pid start i el cols w act ans na tl
+  local skip_json; skip_json=$([[ "$skippable" == 1 ]] && echo true || echo false)
+  CUR=$((CUR + 1))
+  echo
+  echo "${B}${CY}[$CUR/$TOTAL]${R0} ${B}$title${R0}"
+  ev "{\"e\":\"step\",\"i\":$CUR,\"n\":$TOTAL,\"id\":$(jstr "$fn"),\"title\":$(jstr "$title"),\"skippable\":$skip_json}"
+  if [[ " $SKIP " == *" $fn "* && "$skippable" == 1 ]]; then
+    echo "  Skipped on request."; ev "{\"e\":\"skipped\",\"i\":$CUR,\"id\":$(jstr "$fn")}"; return 0
+  fi
+  while true; do
+    : >"$NOTES"; : >"$NOTES_TXT"
+    printf '\n==== %s  %s\n' "$(date '+%F %T')" "$title" >>"$LOG"
+    ( set -Eeo pipefail
+      trap 'echo "!! Error on line $LINENO: $BASH_COMMAND" >&2' ERR
+      "$fn" ) >>"$LOG" 2>&1 &
+    pid=$!; start=$SECONDS; i=0; act=""
+    cols=$(tput cols 2>/dev/null || echo 100); w=$(( cols - 22 )); (( w < 20 )) && w=20
+    while kill -0 "$pid" 2>/dev/null; do
+      if [[ "$EVENTS" == 1 ]] && (( i % 4 == 0 )); then
+        na="$(activity 90)"
+        [[ -n "$na" && "$na" != "$act" ]] && { act="$na"; ev "{\"e\":\"activity\",\"i\":$CUR,\"text\":$(jstr "$act")}"; }
+      fi
+      if (( INTERACTIVE )); then
+        (( i % 4 == 0 )) && act="$(activity "$w")"
+        printf '\r\e[K  %s %s%3ds%s  %s%s%s' "${SPIN:i%4:1}" "$DIM" $((SECONDS - start)) "$R0" "$DIM" "$act" "$R0"
+      fi
+      i=$((i + 1)); sleep 0.25
+    done
+    rc=0; wait "$pid" || rc=$?
+    load_state
+    el=$((SECONDS - start))
+    (( INTERACTIVE )) && printf '\r\e[K'
+    if (( rc == 0 )); then
+      echo "  ${GR}[OK]${R0} done in ${el}s"
+      print_notes
+      ev "{\"e\":\"ok\",\"i\":$CUR,\"id\":$(jstr "$fn"),\"sec\":$el,\"notes\":$(notes_json)}"
+      return 0
+    fi
+    echo "  ${RD}[FAILED]${R0} step failed (code $rc, ${el}s)"
+    print_notes
+    echo "  ${DIM}--- last log lines ---${R0}"
+    step_log | tail -n 12 | sed "s/^/  ${DIM}| /;s/\$/${R0}/"
+    if [[ "$EVENTS" == 1 ]]; then
+      tl="$(mktemp)"; step_log | tail -n 15 >"$tl"
+      ev "{\"e\":\"fail\",\"i\":$CUR,\"id\":$(jstr "$fn"),\"code\":$rc,\"sec\":$el,\"skippable\":$skip_json,\"notes\":$(notes_json),\"log\":$(jarr_file "$tl")}"
+      rm -f "$tl"; exit 10
+    fi
+    if (( ! INTERACTIVE )) || [[ "$AUTO" == 1 ]]; then echo "  Full log: $LOG"; exit 10; fi
+    while true; do
+      if [[ "$skippable" == 1 ]]; then
+        read -r -p "  ${B}[R]${R0} retry  ${B}[L]${R0} step log  ${B}[S]${R0} skip  ${B}[A]${R0} abort > " ans </dev/tty
+      else
+        read -r -p "  ${B}[R]${R0} retry  ${B}[L]${R0} step log  ${B}[A]${R0} abort > " ans </dev/tty
+      fi
+      case "${ans,,}" in
+        r|"") echo "  ${CY}Retrying...${R0}"; break ;;
+        l) step_log | tail -n 80 | sed "s/^/  | /" ;;
+        s) [[ "$skippable" == 1 ]] && { echo "  ${YE}Step skipped.${R0}"; return 0; } ;;
+        a) echo "  Aborted. Full log: $LOG"; exit 20 ;;
+      esac
+    done
+  done
+}
+
+# ============================================================ steps
+step_preflight() {
+  [[ -r /etc/os-release ]] || fail os_unknown "Cannot detect the operating system."
+  . /etc/os-release
+  case "${ID:-}" in debian|ubuntu) ;; *) fail os_unsupported "Debian or Ubuntu is required, found: ${PRETTY_NAME:-?}" os="${PRETTY_NAME:-?}" ;; esac
+  case "$(uname -m)" in x86_64|aarch64|armv8*) ;; *) fail arch_unsupported "Unsupported architecture: $(uname -m)" arch="$(uname -m)" ;; esac
+  note os "OS: $PRETTY_NAME, $(uname -m), kernel $(uname -r)" os="$PRETTY_NAME" arch="$(uname -m)" kernel="$(uname -r)"
+  local ram disk
+  ram="$(free -m | awk '/^Mem:/{print $2}')"; disk="$(df -h / | awk 'NR==2{print $4}')"
+  note resources "RAM: ${ram} MB, free disk: $disk" ram_mb="$ram" disk_free="$disk"
+  timedatectl set-ntp true >/dev/null 2>&1 || true
+  if pgrep -x x-ui >/dev/null || systemctl is-active --quiet x-ui 2>/dev/null; then
+    warnn xui_detected "An x-ui/3x-ui panel is running and may occupy port $XRAY_PORT. If the Xray step fails, stop it: systemctl disable --now x-ui" port="$XRAY_PORT"
+  fi
+}
+
+step_packages() {
+  apt-get update -o Acquire::Retries=3
+  local pk=(curl wget jq openssl qrencode ca-certificates unzip iproute2 procps unattended-upgrades fail2ban python3-systemd)
+  [[ "$ENABLE_FW" == 1 ]] && pk+=(ufw)
+  [[ -n "$DOMAIN" ]] && pk+=(nginx certbot)
+  apt_install "${pk[@]}"
+  note packages "Packages installed or verified: ${#pk[@]}" count="${#pk[@]}"
+}
+
+step_network() {
+  SERVER_IP="$(curl -4 -fsS --max-time 8 https://api.ipify.org || curl -4 -fsS --max-time 8 https://ifconfig.me || true)"
+  [[ "$SERVER_IP" =~ ^[0-9]+(\.[0-9]+){3}$ ]] || SERVER_IP="$(hostname -I | awk '{print $1}')"
+  [[ -n "$SERVER_IP" ]] || fail no_public_ip "Cannot detect the public IPv4 address."
+  note ip "Public IP: $SERVER_IP" ip="$SERVER_IP"
+  if [[ -n "$DOMAIN" ]]; then
+    local r; r="$(getent ahostsv4 "$DOMAIN" | awk '{print $1; exit}' || true)"
+    [[ "$r" == "$SERVER_IP" ]] || fail dns_mismatch "The A record of $DOMAIN points to '${r:-none}' instead of $SERVER_IP. Fix DNS (no proxying in Cloudflare), wait a few minutes and retry." domain="$DOMAIN" resolved="${r:-}" ip="$SERVER_IP"
+    note dns_ok "DNS: $DOMAIN -> $SERVER_IP" domain="$DOMAIN" ip="$SERVER_IP"
+  fi
+  cat >/etc/sysctl.d/99-kitsune.conf <<'EOF'
+net.core.default_qdisc = fq
+net.ipv4.tcp_congestion_control = bbr
+net.core.rmem_max = 16777216
+net.core.wmem_max = 16777216
+net.ipv4.tcp_fastopen = 3
+EOF
+  sysctl --system >/dev/null 2>&1 || true
+  note bbr "TCP congestion control: $(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null)" algo="$(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null)"
+  save_state
+}
+
+step_xray_install() {
+  local inst; inst="$(mktemp)"
+  curl -fsSL --retry 3 -o "$inst" https://github.com/XTLS/Xray-install/raw/main/install-release.sh
+  bash "$inst" install
+  rm -f "$inst"
+  [[ -x "$XRAY_BIN" ]] || fail xray_install_failed "Xray was not installed."
+  note xray_version "$($XRAY_BIN version | head -n1)" version="$($XRAY_BIN version | head -n1 | awk '{print $2}')"
+}
+
+probe_sni() { # prints the TLS handshake time in ms, or nothing
+  curl -sS -o /dev/null --max-time 6 --tlsv1.3 --http2 -w '%{http_version} %{time_appconnect}\n' "https://$1" 2>/dev/null \
+    | awk '$1=="2"{printf "%d\n", $2*1000}' || true
+}
+
+step_secrets() {
+  if [[ -z "${PRIVATE_KEY:-}" || -z "${PUBLIC_KEY:-}" ]]; then
+    local keys; keys="$($XRAY_BIN x25519)"
+    # Output labels changed across Xray versions: "Private key"/"PrivateKey", "Public key"/"Password (PublicKey)".
+    PRIVATE_KEY="$(awk -F': ' '/^Private/{print $2; exit}' <<<"$keys" | tr -d '[:space:]')"
+    PUBLIC_KEY="$(awk -F': ' '/^(Public|Password)/{print $2; exit}' <<<"$keys" | tr -d '[:space:]')"
+    note keys_new "Generated new REALITY keys"
+  else
+    note keys_reused "Reusing saved keys (client links stay the same)"
+  fi
+  [[ -n "$PRIVATE_KEY" && -n "$PUBLIC_KEY" ]] || fail x25519_failed "Failed to generate x25519 keys."
+  : "${SHORT_ID:=$(openssl rand -hex 8)}"
+  : "${XHTTP_PATH:=/$(openssl rand -hex 6)}"
+  : "${SUB_TOKEN:=$(openssl rand -hex 12)}"
+  : "${HY_OBFS_PASS:=$(openssl rand -hex 16)}"
+  local n
+  for n in "${CLIENT_LIST[@]}"; do
+    [[ -n "${UUIDS[$n]:-}" ]] || UUIDS[$n]="$($XRAY_BIN uuid)"
+    [[ -n "${HY_PASS[$n]:-}" ]] || HY_PASS[$n]="$(openssl rand -hex 16)"
+  done
+  note clients "Client profiles: ${CLIENT_LIST[*]}" names="${CLIENT_LIST[*]}"
+
+  if [[ -n "$DOMAIN" ]]; then
+    SNI="$DOMAIN"; TARGET="127.0.0.1:$NGINX_LOCAL_PORT"
+    note sni_self_steal "Camouflage: self-steal behind your own site $DOMAIN" domain="$DOMAIN"
+  else
+    if [[ "$REALITY_SNI" == auto ]]; then
+      if [[ -z "${AUTO_SNI:-}" ]] || [[ -z "$(probe_sni "$AUTO_SNI")" ]]; then
+        local best="" bt=999999 s t
+        for s in "${SNI_CANDIDATES[@]}"; do
+          t="$(probe_sni "$s")"; echo "probe $s: ${t:-fail}"
+          [[ -n "$t" ]] && (( t < bt )) && { bt=$t; best=$s; }
+        done
+        [[ -n "$best" ]] || fail no_sni_candidates "No candidate site answered over TLS 1.3 + HTTP/2. Set the camouflage site manually."
+        AUTO_SNI="$best"
+      fi
+      SNI="$AUTO_SNI"
+      note sni_auto "Camouflage site picked automatically: $SNI" sni="$SNI"
+    else
+      SNI="$REALITY_SNI"
+      [[ -n "$(probe_sni "$SNI")" ]] || warnn sni_unreachable "$SNI did not answer over TLS 1.3 + HTTP/2; REALITY may not work with it." sni="$SNI"
+      note sni_manual "Camouflage site: $SNI" sni="$SNI"
+    fi
+    TARGET="$SNI:443"
+    warnn no_domain "Without your own domain the camouflage is weaker. A self-steal domain is recommended."
+  fi
+  save_state
+}
+
+step_site() {
+  mkdir -p "$WEBROOT/.well-known/acme-challenge"
+  if [[ ! -f "$WEBROOT/index.html" ]]; then
+    cat >"$WEBROOT/index.html" <<EOF
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${DOMAIN}</title><style>body{font-family:system-ui,sans-serif;max-width:720px;margin:10vh auto;padding:0 20px;color:#222;line-height:1.6}h1{font-weight:600}footer{margin-top:4em;color:#888;font-size:.9em}</style></head>
+<body><h1>Notes &amp; field recordings</h1><p>A small personal space for travel notes, photos and ambient recordings. New entries are added occasionally.</p>
+<p>The archive is being migrated to a new storage backend, so older posts are temporarily offline.</p><footer>&copy; $(date +%Y) ${DOMAIN}</footer></body></html>
+EOF
+  fi
+  rm -f /etc/nginx/sites-enabled/default
+  write_nginx 0
+  systemctl enable --now nginx; systemctl reload nginx
+  [[ "$ENABLE_FW" == 1 ]] && command -v ufw >/dev/null && ufw allow 80/tcp
+  if [[ ! -f "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" ]]; then
+    local em=(--register-unsafely-without-email); [[ -n "$EMAIL" ]] && em=(-m "$EMAIL")
+    certbot certonly --webroot -w "$WEBROOT" -d "$DOMAIN" --agree-tos --non-interactive "${em[@]}" \
+      || fail cert_failed "Let's Encrypt did not issue a certificate. Make sure port 80/tcp is open at your hosting provider and retry." domain="$DOMAIN"
+    note cert_issued "Let's Encrypt certificate issued" domain="$DOMAIN"
+  else
+    note cert_exists "Let's Encrypt certificate already present (auto-renewal on)" domain="$DOMAIN"
+  fi
+  write_nginx 1
+  systemctl reload nginx
+  note site "Camouflage site: https://$DOMAIN" domain="$DOMAIN"
+}
+
+write_nginx() { # $1 = 1 to add the TLS server block
+  cat >/etc/nginx/sites-available/kitsune <<EOF
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${DOMAIN};
+    server_tokens off;
+    location /.well-known/acme-challenge/ { root ${WEBROOT}; }
+    location / { return 301 https://\$host\$request_uri; }
+}
+EOF
+  if [[ "$1" == 1 ]]; then
+    cat >>/etc/nginx/sites-available/kitsune <<EOF
+
+server {
+    listen 127.0.0.1:${NGINX_LOCAL_PORT} ssl http2;
+    server_name ${DOMAIN};
+    ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:SSL:10m;
+    server_tokens off;
+    root ${WEBROOT};
+    index index.html;
+    location /s/ { default_type text/plain; add_header Cache-Control "no-store"; }
+    location / { try_files \$uri \$uri/ =404; }
+}
+EOF
+  fi
+  ln -sf /etc/nginx/sites-available/kitsune /etc/nginx/sites-enabled/kitsune
+  nginx -t || fail nginx_config "nginx rejected the configuration (see the step log)."
+}
+
+step_xray_config() {
+  local clients
+  clients="$(for n in "${CLIENT_LIST[@]}"; do jq -n --arg id "${UUIDS[$n]}" --arg e "$n" '{id:$id,email:$e}'; done | jq -s .)"
+  jq -n --argjson clients "$clients" --argjson port "$XRAY_PORT" \
+    --arg path "$XHTTP_PATH" --arg target "$TARGET" --arg sni "$SNI" --arg pk "$PRIVATE_KEY" --arg sid "$SHORT_ID" \
+    --argjson adblock "$([[ "$ADBLOCK" == 1 ]] && echo true || echo false)" '
+  {
+    log: { loglevel: "warning", access: "none", dnsLog: false },
+    dns: {
+      servers: ["https+local://1.1.1.1/dns-query", "https+local://8.8.8.8/dns-query", "https+local://9.9.9.9/dns-query"],
+      queryStrategy: "UseIPv4", disableCache: false
+    },
+    inbounds: [{
+      tag: "vless-xhttp-reality", listen: "0.0.0.0", port: $port, protocol: "vless",
+      settings: { clients: $clients, decryption: "none" },
+      streamSettings: {
+        network: "xhttp", xhttpSettings: { path: $path, mode: "auto" },
+        security: "reality",
+        realitySettings: { show: false, target: $target, xver: 0, serverNames: [$sni], privateKey: $pk, shortIds: [$sid] }
+      },
+      sniffing: { enabled: true, destOverride: ["http","tls","quic"], routeOnly: true }
+    }],
+    outbounds: [
+      { protocol: "freedom", tag: "direct", streamSettings: { sockopt: { domainStrategy: "UseIPv4" } } },
+      { protocol: "blackhole", tag: "block" }
+    ],
+    routing: { domainStrategy: "IPIfNonMatch", rules: (
+      (if $adblock then [ { type: "field", domain: ["geosite:category-ads-all"], outboundTag: "block" } ] else [] end) + [
+      { type: "field", ip: ["geoip:private"], outboundTag: "block" },
+      { type: "field", protocol: ["bittorrent"], outboundTag: "block" }
+    ])}
+  }' >"$XRAY_CFG_NEW"
+  "$XRAY_BIN" run -test -c "$XRAY_CFG_NEW" || fail xray_config_rejected "Xray rejected the generated config (see the step log)."
+  mv "$XRAY_CFG_NEW" "$XRAY_CFG"; chmod 644 "$XRAY_CFG"
+  local busy proc
+  busy="$(ss -H -ltnp "sport = :$XRAY_PORT" | grep -v '"xray"' || true)"
+  if [[ -n "$busy" ]]; then
+    proc="$(grep -o 'users:(("[^"]*"' <<<"$busy" | head -n1 | cut -d'"' -f2)"
+    fail port_busy "Port $XRAY_PORT/tcp is used by '$proc'. Stop that service and retry." port="$XRAY_PORT" proto=tcp process="$proc"
+  fi
+  systemctl enable xray; systemctl restart xray; sleep 2
+  systemctl is-active --quiet xray || { journalctl -u xray -n 20 --no-pager; fail xray_not_running "Xray did not start."; }
+  note xray_listening "VLESS + XHTTP + REALITY listens on ${XRAY_PORT}/tcp, access logs disabled" port="$XRAY_PORT"
+  note dns_doh "Server DNS: encrypted DoH only (Cloudflare, Google, Quad9); the provider's resolver is not used"
+  [[ "$ADBLOCK" == 1 ]] && note adblock_on "Ad and tracker blocking enabled"
+  return 0
+}
+
+step_hysteria() {
+  local inst; inst="$(mktemp)"
+  curl -fsSL --retry 3 -o "$inst" https://get.hy2.sh/
+  bash "$inst"; rm -f "$inst"
+  command -v hysteria >/dev/null || fail hy_install_failed "Hysteria2 was not installed."
+  mkdir -p /etc/hysteria
+  if [[ -n "$DOMAIN" ]]; then
+    install -m 640 "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" /etc/hysteria/cert.pem
+    install -m 640 "/etc/letsencrypt/live/$DOMAIN/privkey.pem"   /etc/hysteria/key.pem
+    HY_SNI="$DOMAIN"; HY_INSECURE=0; HY_PIN=""
+    MASQ_URL="https://127.0.0.1:${NGINX_LOCAL_PORT}/"; MASQ_REWRITE=false
+    mkdir -p /etc/letsencrypt/renewal-hooks/deploy
+    cat >/etc/letsencrypt/renewal-hooks/deploy/kitsune.sh <<EOF
+#!/bin/sh
+install -m 640 /etc/letsencrypt/live/${DOMAIN}/fullchain.pem /etc/hysteria/cert.pem
+install -m 640 /etc/letsencrypt/live/${DOMAIN}/privkey.pem   /etc/hysteria/key.pem
+chown root:hysteria /etc/hysteria/cert.pem /etc/hysteria/key.pem 2>/dev/null || true
+systemctl reload nginx; systemctl restart hysteria-server
+EOF
+    chmod +x /etc/letsencrypt/renewal-hooks/deploy/kitsune.sh
+  else
+    HY_SNI="$SNI"; HY_INSECURE=1
+    if [[ ! -s /etc/hysteria/cert.pem ]] || ! openssl x509 -in /etc/hysteria/cert.pem -noout -subject | grep "CN *= *$HY_SNI" >/dev/null; then
+      openssl req -x509 -nodes -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -days 3650 \
+        -keyout /etc/hysteria/key.pem -out /etc/hysteria/cert.pem -subj "/CN=$HY_SNI"
+    fi
+    HY_PIN="$(openssl x509 -in /etc/hysteria/cert.pem -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')"
+    MASQ_URL="https://$HY_SNI/"; MASQ_REWRITE=true
+  fi
+  # The service runs as the "hysteria" user, which needs group read access.
+  id hysteria >/dev/null 2>&1 || fail hy_user_missing "The Hysteria2 installer did not create the hysteria user."
+  chown root:hysteria /etc/hysteria /etc/hysteria/cert.pem /etc/hysteria/key.pem
+  chmod 750 /etc/hysteria; chmod 640 /etc/hysteria/cert.pem /etc/hysteria/key.pem
+  {
+    echo "listen: :$HY_PORT"
+    echo "tls:"; echo "  cert: /etc/hysteria/cert.pem"; echo "  key: /etc/hysteria/key.pem"
+    echo "auth:"; echo "  type: userpass"; echo "  userpass:"
+    for n in "${CLIENT_LIST[@]}"; do echo "    $n: ${HY_PASS[$n]}"; done
+    if [[ "$HY_OBFS" == 1 ]]; then
+      echo "obfs:"; echo "  type: salamander"; echo "  salamander:"; echo "    password: $HY_OBFS_PASS"
+    fi
+    if [[ "$ADBLOCK" == 1 ]]; then
+      echo "acl:"; echo "  inline:"; echo "    - reject(geosite:category-ads-all)"
+      echo "  geosite: /usr/local/share/xray/geosite.dat"; echo "  geoip: /usr/local/share/xray/geoip.dat"
+    fi
+    echo "resolver:"; echo "  type: https"; echo "  https:"
+    echo "    addr: 1.1.1.1:443"; echo "    timeout: 10s"; echo "    sni: cloudflare-dns.com"; echo "    insecure: false"
+    echo "masquerade:"; echo "  type: proxy"; echo "  proxy:"
+    echo "    url: $MASQ_URL"; echo "    rewriteHost: $MASQ_REWRITE"; echo "    insecure: true"
+  } >/etc/hysteria/config.yaml
+  chmod 640 /etc/hysteria/config.yaml; chown root:hysteria /etc/hysteria/config.yaml 2>/dev/null || true
+  mkdir -p /etc/systemd/system/hysteria-server.service.d
+  printf '[Service]\nEnvironment=HYSTERIA_LOG_LEVEL=warn\n' >/etc/systemd/system/hysteria-server.service.d/override.conf
+  systemctl daemon-reload
+  local busy; busy="$(ss -H -lunp "sport = :$HY_PORT" | grep -v '"hysteria"' || true)"
+  [[ -z "$busy" ]] || fail port_busy "Port $HY_PORT/udp is used by another process." port="$HY_PORT" proto=udp process=""
+  systemctl enable hysteria-server; systemctl restart hysteria-server; sleep 2
+  systemctl is-active --quiet hysteria-server || { journalctl -u hysteria-server -n 20 --no-pager; fail hy_not_running "Hysteria2 did not start."; }
+  note hy_listening "Hysteria2 listens on ${HY_PORT}/udp$([[ "$HY_OBFS" == 1 ]] && echo ', Salamander obfuscation on')" port="$HY_PORT" obfs="$HY_OBFS"
+  save_state
+}
+
+step_firewall() {
+  ufw allow "$SSH_PORT/tcp"
+  ufw allow "$XRAY_PORT/tcp"
+  [[ "$ENABLE_HY" == 1 ]] && ufw allow "$HY_PORT/udp"
+  [[ -n "$DOMAIN" ]] && ufw allow 80/tcp
+  ufw --force enable
+  note firewall_ports "Open: SSH $SSH_PORT/tcp, VLESS $XRAY_PORT/tcp$([[ "$ENABLE_HY" == 1 ]] && echo ", Hysteria2 $HY_PORT/udp")$([[ -n "$DOMAIN" ]] && echo ", 80/tcp (Let's Encrypt)")" \
+    ssh="$SSH_PORT" vless="$XRAY_PORT" hy="$([[ "$ENABLE_HY" == 1 ]] && echo "$HY_PORT")" http="$([[ -n "$DOMAIN" ]] && echo 80)"
+}
+
+step_hardening() {
+  mkdir -p /etc/fail2ban/jail.d
+  rm -f /etc/fail2ban/jail.d/protectedvpn.local
+  printf '[sshd]\nenabled = true\nbackend = systemd\nport = %s\nmaxretry = 5\nbantime = 1h\n' "$SSH_PORT" >/etc/fail2ban/jail.d/kitsune.local
+  systemctl enable fail2ban; systemctl restart fail2ban || warnn fail2ban_failed "fail2ban did not start (not critical)."
+  printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >/etc/apt/apt.conf.d/20auto-upgrades
+  note hardening "fail2ban for SSH and automatic security updates enabled"
+  if [[ "$DISABLE_PASSWORD" == 1 ]]; then
+    if grep -qiE '^\s*Include\s+/etc/ssh/sshd_config.d/' /etc/ssh/sshd_config; then
+      printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin prohibit-password\n' >/etc/ssh/sshd_config.d/00-kitsune.conf
+      if sshd -t; then
+        systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+        note ssh_password_off "SSH password login disabled: key only"
+      else
+        rm -f /etc/ssh/sshd_config.d/00-kitsune.conf; warnn sshd_test_failed "sshd -t failed; password login was left enabled."
+      fi
+    else
+      warnn no_sshd_include "sshd_config has no Include for sshd_config.d; password login was not disabled automatically."
+    fi
+  fi
+}
+
+step_links() {
+  local OUT="$WORKDIR/out" tag="${DOMAIN:-$SERVER_IP}" summary="[]" n vless hy links sub
+  rm -rf "$OUT"; mkdir -p "$OUT"
+  [[ -n "$DOMAIN" ]] && mkdir -p "$WEBROOT/s/$SUB_TOKEN"
+  for n in "${CLIENT_LIST[@]}"; do
+    vless="vless://${UUIDS[$n]}@${SERVER_IP}:${XRAY_PORT}?encryption=none&security=reality&sni=$(uri "$SNI")&fp=chrome&pbk=${PUBLIC_KEY}&sid=${SHORT_ID}&type=xhttp&path=$(uri "$XHTTP_PATH")&mode=auto#$(uri "Kitsune | $n | $tag")"
+    links="$vless"; hy=""
+    qrencode -s 8 -m 2 -o "$OUT/qr-$n-xhttp.png" "$vless"
+    if [[ "$ENABLE_HY" == 1 ]]; then
+      hy="hysteria2://$(uri "$n"):${HY_PASS[$n]}@${SERVER_IP}:${HY_PORT}/?sni=$(uri "$HY_SNI")&insecure=${HY_INSECURE}"
+      [[ -n "${HY_PIN:-}" ]] && hy+="&pinSHA256=${HY_PIN}"
+      [[ "$HY_OBFS" == 1 ]] && hy+="&obfs=salamander&obfs-password=${HY_OBFS_PASS}"
+      hy+="#$(uri "Kitsune backup | $n | $tag")"
+      links+=$'\n'"$hy"
+      qrencode -s 8 -m 2 -o "$OUT/qr-$n-hy2.png" "$hy"
+    fi
+    make_client_json "$n" smart >"$OUT/v2rayng-$n-smart.json"
+    make_client_json "$n" full  >"$OUT/v2rayng-$n-full.json"
+    "$XRAY_BIN" run -test -c "$OUT/v2rayng-$n-smart.json" >/dev/null || fail client_config_rejected "Xray rejected the generated client config."
+    printf '%s\n' "$links" >"$OUT/links-$n.txt"
+    printf '%s\n' "$links" | base64 -w0 >"$OUT/subscription-$n.txt"
+    sub=""
+    if [[ -n "$DOMAIN" ]]; then
+      cp "$OUT/subscription-$n.txt" "$WEBROOT/s/$SUB_TOKEN/$n"; sub="https://$DOMAIN/s/$SUB_TOKEN/$n"
+    fi
+    summary="$(jq --arg n "$n" --arg v "$vless" --arg h "$hy" --arg s "$sub" \
+      --slurpfile sj "$OUT/v2rayng-$n-smart.json" --slurpfile fj "$OUT/v2rayng-$n-full.json" \
+      '. + [{name:$n,vless:$v,hysteria2:$h,subscription_url:$s,smart_json:$sj[0],full_json:$fj[0]}]' <<<"$summary")"
+  done
+  [[ -n "$DOMAIN" ]] && chmod -R a+rX "$WEBROOT/s"
+  jq -n --arg ip "$SERVER_IP" --arg d "$DOMAIN" --arg sni "$SNI" --argjson c "$summary" \
+        --argjson adblock "$([[ "$ADBLOCK" == 1 ]] && echo true || echo false)" \
+        --argjson hy "$([[ "$ENABLE_HY" == 1 ]] && echo true || echo false)" \
+     '{server_ip:$ip, domain:$d, reality_sni:$sni, adblock:$adblock, hysteria:$hy, clients:$c, verify:[]}' >"$OUT/summary.json"
+  rm -rf "$STATE_DIR/client"; cp -R "$OUT" "$STATE_DIR/client"; chmod -R go-rwx "$STATE_DIR/client"
+  chown -R --reference="$WORKDIR" "$OUT"
+  note links_ready "Links, subscriptions, QR codes and v2rayNG configs created for: ${CLIENT_LIST[*]}" names="${CLIENT_LIST[*]}"
+}
+
+# Full Xray client config for v2rayNG ("Import custom config").
+# DNS queries of the phone are captured (dns-out) and resolved over DoH *inside* the tunnel,
+# so the ISP can neither see nor spoof them (fixes DNS_PROBE_FINISHED_NXDOMAIN).
+# smart: Russian sites go direct (banks, public services); full: everything through the VPN.
+make_client_json() {
+  local n="$1" mode="$2" tag="${DOMAIN:-$SERVER_IP}"
+  jq -n --arg remarks "Kitsune $mode | $n | $tag" --arg mode "$mode" \
+    --argjson adblock "$([[ "$ADBLOCK" == 1 ]] && echo true || echo false)" \
+    --arg ip "$SERVER_IP" --argjson port "$XRAY_PORT" --arg id "${UUIDS[$n]}" --arg sni "$SNI" \
+    --arg pbk "$PUBLIC_KEY" --arg sid "$SHORT_ID" --arg path "$XHTTP_PATH" '
+  def ru_domains: ["domain:ru", "domain:su", "domain:xn--p1ai", "domain:xn--d1acj3b", "domain:yandex.net", "domain:vk.com", "domain:userapi.com"];
+  {
+    remarks: $remarks,
+    log: { loglevel: "warning" },
+    dns: {
+      servers: (
+        [ { address: "https://1.1.1.1/dns-query", skipFallback: false },
+          { address: "https://8.8.8.8/dns-query", skipFallback: false } ]
+        + (if $mode == "smart" then [ { address: "77.88.8.8", port: 53, domains: ru_domains, skipFallback: true } ] else [] end)
+      ),
+      queryStrategy: "UseIPv4"
+    },
+    inbounds: [
+      { tag: "socks", listen: "127.0.0.1", port: 10808, protocol: "socks",
+        settings: { auth: "noauth", udp: true },
+        sniffing: { enabled: true, destOverride: ["http","tls","quic"], routeOnly: false } },
+      { tag: "http", listen: "127.0.0.1", port: 10809, protocol: "http", settings: {} }
+    ],
+    outbounds: [
+      { tag: "proxy", protocol: "vless",
+        settings: { vnext: [ { address: $ip, port: $port, users: [ { id: $id, encryption: "none", flow: "" } ] } ] },
+        streamSettings: { network: "xhttp", xhttpSettings: { path: $path, mode: "auto" },
+          security: "reality",
+          realitySettings: { serverName: $sni, fingerprint: "chrome", publicKey: $pbk, password: $pbk, shortId: $sid, spiderX: "/" } } },
+      { tag: "direct", protocol: "freedom", streamSettings: { sockopt: { domainStrategy: "UseIPv4" } } },
+      { tag: "block", protocol: "blackhole" },
+      { tag: "dns-out", protocol: "dns" }
+    ],
+    routing: {
+      domainStrategy: "IPIfNonMatch",
+      rules: (
+        [ { type: "field", inboundTag: ["socks","http"], port: "53", outboundTag: "dns-out" },
+          { type: "field", ip: ["1.1.1.1","8.8.8.8"], outboundTag: "proxy" } ]
+        + (if $adblock then [ { type: "field", domain: ["geosite:category-ads-all"], outboundTag: "block" } ] else [] end)
+        + [ { type: "field", ip: ["geoip:private"], outboundTag: "direct" } ]
+        + (if $mode == "smart" then
+            [ { type: "field", ip: ["77.88.8.8"], outboundTag: "direct" },
+              { type: "field", domain: ru_domains, outboundTag: "direct" },
+              { type: "field", ip: ["geoip:ru"], outboundTag: "direct" } ]
+          else [] end)
+        + [ { type: "field", network: "tcp,udp", outboundTag: "proxy" } ]
+      )
+    }
+  }'
+}
+
+# DoH lookup via Cloudflare (to compare with the hosting provider's resolver)
+doh_a() { curl -s --max-time 8 -H 'accept: application/dns-json' "https://1.1.1.1/dns-query?name=$1&type=A" \
+  | jq -r '[.Answer[]? | select(.type==1) | .data] | first // empty' 2>/dev/null || true; }
+
+# add_verify <ok|warn|fail> <code> <english text> [key=value ...]
+add_verify() {
+  local status="$1" code="$2" text="$3" f="$WORKDIR/out/summary.json" a="{}" kv; shift 3
+  for kv in "$@"; do a="$(jq -c --arg k "${kv%%=*}" --arg v "${kv#*=}" '. + {($k): $v}' <<<"$a")"; done
+  [[ -f "$f" ]] && jq --arg s "$status" --arg c "$code" --arg t "$text" --argjson a "$a" \
+    '.verify += [{status:$s,code:$c,text:$t,args:$a}]' "$f" >"$f.tmp" && mv "$f.tmp" "$f"
+  case "$status" in ok) note "$code" "[OK] $text" "$@" ;; *) warnn "$code" "$text" "$@" ;; esac
+}
+
+step_verify() {
+  local bad=0 n0="${CLIENT_LIST[0]}" code pid cfg
+  jq '.verify = []' "$WORKDIR/out/summary.json" >"$WORKDIR/out/summary.tmp" && mv "$WORKDIR/out/summary.tmp" "$WORKDIR/out/summary.json"
+
+  if systemctl is-active --quiet xray; then add_verify ok svc_xray "Xray service is running"
+  else add_verify fail svc_xray_down "Xray service is not running"; bad=1; fi
+
+  # 1) Real VLESS + XHTTP + REALITY tunnel through a temporary Xray client on the server
+  cfg="$(mktemp --suffix=.json)"
+  jq -n --arg ip "$SERVER_IP" --argjson port "$XRAY_PORT" --arg id "${UUIDS[$n0]}" --arg sni "$SNI" \
+        --arg pbk "$PUBLIC_KEY" --arg sid "$SHORT_ID" --arg path "$XHTTP_PATH" '
+  { log:{loglevel:"warning"},
+    inbounds:[{listen:"127.0.0.1",port:10808,protocol:"socks",settings:{udp:false}}],
+    outbounds:[{protocol:"vless",settings:{vnext:[{address:$ip,port:$port,users:[{id:$id,encryption:"none"}]}]},
+      streamSettings:{network:"xhttp",xhttpSettings:{path:$path,mode:"auto"},security:"reality",
+        realitySettings:{serverName:$sni,fingerprint:"chrome",publicKey:$pbk,password:$pbk,shortId:$sid}}}]}' >"$cfg"
+  "$XRAY_BIN" run -c "$cfg" & pid=$!
+  sleep 2
+  code="$(curl -s -o /dev/null --max-time 15 -w '%{http_code} %{time_total}' -x socks5h://127.0.0.1:10808 https://www.google.com/generate_204 || true)"
+  local tunnel_ok=0
+  if [[ "${code%% *}" == 204 ]]; then tunnel_ok=1; add_verify ok tunnel_xhttp "VLESS + XHTTP + REALITY tunnel works (${code#* }s)" seconds="${code#* }"
+  else add_verify fail tunnel_xhttp_failed "VLESS + XHTTP + REALITY tunnel test failed (response: ${code:-none})" response="${code:-}"; bad=1; fi
+
+  # User sites: names are resolved on the server over DoH (socks5h), just like on the phone
+  local site host sys doh hc
+  for site in "${TEST_LIST[@]}"; do
+    host="${site#*://}"; host="${host%%/*}"; [[ -n "$host" ]] || continue
+    sys="$(getent ahostsv4 "$host" | awk '{print $1; exit}' || true)"
+    doh="$(doh_a "$host")"
+    if [[ -n "$doh" && -z "$sys" ]]; then
+      add_verify warn site_dns_hijack "The hosting resolver does not know $host (NXDOMAIN) but DoH does; the server correctly uses DoH" host="$host"
+    fi
+    if (( tunnel_ok )); then
+      hc="$(curl -s -o /dev/null --max-time 20 -L --max-redirs 3 -w '%{http_code}' -x socks5h://127.0.0.1:10808 "https://$host/" || true)"
+      if [[ "$hc" =~ ^[1-5][0-9][0-9]$ ]]; then add_verify ok site_ok "$host opens through the VPN (HTTP $hc, IP via DoH: ${doh:-?})" host="$host" http="$hc" ip="${doh:-}"
+      elif [[ -z "$doh" ]]; then add_verify warn site_nxdomain "$host does not exist even in public DNS; check the spelling" host="$host"
+      else add_verify warn site_unreachable "$host did not respond through the VPN (code ${hc:-none}); the site may block hosting IPs" host="$host" http="${hc:-}"; fi
+    fi
+  done
+  if [[ "$ADBLOCK" == 1 && "$tunnel_ok" == 1 ]]; then
+    hc="$(curl -s -o /dev/null --max-time 8 -w '%{http_code}' -x socks5h://127.0.0.1:10808 https://googleads.g.doubleclick.net/ || true)"
+    if [[ "$hc" == 000 ]]; then add_verify ok adblock "Ads are blocked: ad domains do not open through the VPN"
+    else add_verify warn adblock_failed "Ad blocking did not work (ad server response: $hc)" http="$hc"; fi
+  fi
+  kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -f "$cfg"
+
+  # 2) Camouflage: a browser without the key must see a regular website
+  if curl -s -o /dev/null --max-time 10 --resolve "$SNI:$XRAY_PORT:127.0.0.1" "https://$SNI:$XRAY_PORT/"; then
+    add_verify ok masquerade "Camouflage works: without the key, port ${XRAY_PORT}/tcp serves the real site $SNI" sni="$SNI" port="$XRAY_PORT"
+  else add_verify warn masquerade_failed "Camouflage: $SNI did not open on port ${XRAY_PORT}/tcp" sni="$SNI" port="$XRAY_PORT"; fi
+
+  # 3) Hysteria2
+  if [[ "$ENABLE_HY" == 1 ]]; then
+    if systemctl is-active --quiet hysteria-server; then
+      cfg="$(mktemp --suffix=.yaml)"
+      {
+        echo "server: $SERVER_IP:$HY_PORT"; echo "auth: $n0:${HY_PASS[$n0]}"
+        echo "tls:"; echo "  sni: $HY_SNI"; echo "  insecure: $([[ "$HY_INSECURE" == 1 ]] && echo true || echo false)"
+        [[ "$HY_OBFS" == 1 ]] && { echo "obfs:"; echo "  type: salamander"; echo "  salamander:"; echo "    password: $HY_OBFS_PASS"; }
+        echo "socks5:"; echo "  listen: 127.0.0.1:10809"
+      } >"$cfg"
+      hysteria client -c "$cfg" & pid=$!
+      sleep 3
+      code="$(curl -s -o /dev/null --max-time 15 -w '%{http_code} %{time_total}' -x socks5h://127.0.0.1:10809 https://www.google.com/generate_204 || true)"
+      kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -f "$cfg"
+      if [[ "${code%% *}" == 204 ]]; then add_verify ok tunnel_hy2 "Hysteria2 tunnel works (${code#* }s)" seconds="${code#* }"
+      else add_verify warn tunnel_hy2_failed "Hysteria2 tunnel test failed (response: ${code:-none})" response="${code:-}"; fi
+    else add_verify warn svc_hy2_down "hysteria-server is not running"; fi
+  fi
+
+  if [[ -n "$DOMAIN" ]]; then
+    if certbot certificates 2>/dev/null | grep "Domains: $DOMAIN" >/dev/null; then add_verify ok cert "Certificate for $DOMAIN is valid, auto-renewal configured" domain="$DOMAIN"
+    else add_verify warn cert_missing "Certificate for $DOMAIN not found" domain="$DOMAIN"; fi
+  fi
+  if [[ "$ENABLE_FW" == 1 ]]; then
+    if ufw status | grep "Status: active" >/dev/null; then add_verify ok firewall "Firewall is active"
+    else add_verify warn firewall_off "Firewall is not active"; fi
+  fi
+  chown -R --reference="$WORKDIR" "$WORKDIR/out"
+  (( bad == 0 )) || fail tunnel_failed "The main tunnel did not pass the check. Open the step log or retry."
+}
+
+# ============================================================ main
+load_state
+STEPS=(
+  "Checking the server|step_preflight|0"
+  "Installing system packages|step_packages|0"
+  "Network: IP, DNS, TCP BBR|step_network|0"
+  "Installing Xray-core|step_xray_install|0"
+  "Keys, clients and camouflage|step_secrets|0"
+)
+[[ -n "$DOMAIN" ]]       && STEPS+=("Camouflage site and Let's Encrypt certificate|step_site|0")
+STEPS+=("Configuring and starting Xray|step_xray_config|0")
+[[ "$ENABLE_HY" == 1 ]]  && STEPS+=("Installing and starting Hysteria2|step_hysteria|1")
+[[ "$ENABLE_FW" == 1 ]]  && STEPS+=("Firewall (UFW)|step_firewall|1")
+STEPS+=("Hardening (fail2ban, auto-updates, SSH)|step_hardening|1"
+        "Generating links, subscriptions and QR codes|step_links|0"
+        "Verification: real tunnel tests|step_verify|1")
+TOTAL=${#STEPS[@]}
+
+echo "${DIM}Detailed log on the server: $LOG${R0}"
+for s in "${STEPS[@]}"; do
+  IFS='|' read -r title fn skip <<<"$s"
+  run_step "$title" "$fn" "$skip"
+done
+chown -R --reference="$WORKDIR" "$WORKDIR/out" 2>/dev/null || true
+rm -f "$NOTES" "$NOTES_TXT"
+echo
+echo "${GR}${B}Server is ready.${R0}"
+if [[ "$EVENTS" == 1 && -f "$WORKDIR/out/summary.json" ]]; then
+  printf '@@KITSUNE {"e":"result","summary":%s}\n' "$(jq -c . "$WORKDIR/out/summary.json")"
+fi
+ev '{"e":"done"}'
+exit 0
