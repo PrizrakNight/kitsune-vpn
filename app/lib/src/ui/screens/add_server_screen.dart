@@ -2,21 +2,27 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_strings.dart';
+import '../../models/server.dart';
+import '../../services/client_manager.dart';
+import '../../services/key_generator.dart';
 import '../../services/server_access.dart';
 import '../../state/server_store.dart';
 import '../../theme/kitsune_theme.dart';
 import '../../theme/palette.dart';
+import '../../util/platform_bridge.dart';
 import '../error_text.dart';
 import '../widgets/common.dart';
 import 'install_options_screen.dart';
+import 'server_screen.dart';
 
-enum _Method { password, key }
+enum _Method { password, key, otherPhone }
 
 /// Step 1 of adding a server: address and credentials.
 class AddServerScreen extends StatefulWidget {
-  const AddServerScreen({super.key, this.access = const ServerAccess()});
+  const AddServerScreen({super.key, this.access = const ServerAccess(), this.clients = const ClientManager()});
 
   final ServerAccess access;
+  final ClientManager clients;
 
   @override
   State<AddServerScreen> createState() => _AddServerScreenState();
@@ -34,6 +40,9 @@ class _AddServerScreenState extends State<AddServerScreen> {
   _Method _method = _Method.password;
   bool _obscure = true;
   AccessStage? _stage;
+
+  /// Key created for this phone while waiting for another phone to authorize it.
+  GeneratedKey? _pairingKey;
 
   bool get _busy => _stage != null;
 
@@ -91,7 +100,11 @@ class _AddServerScreenState extends State<AddServerScreen> {
               SegmentedPicker<_Method>(
                 values: _Method.values,
                 selected: _method,
-                labelOf: (m) => m == _Method.password ? s.methodPassword : s.methodKey,
+                labelOf: (m) => switch (m) {
+                  _Method.password => s.methodPassword,
+                  _Method.key => s.methodKey,
+                  _Method.otherPhone => s.methodOtherPhone,
+                },
                 onChanged: _busy ? (_) {} : (m) => setState(() => _method = m),
               ),
               const SizedBox(height: 16),
@@ -112,6 +125,39 @@ class _AddServerScreenState extends State<AddServerScreen> {
                 ),
                 const SizedBox(height: 12),
                 InfoBanner(text: s.passwordNote, icon: Icons.key_outlined),
+              ] else if (_method == _Method.otherPhone) ...[
+                InfoBanner(text: s.otherPhoneNote, icon: Icons.phonelink_lock_outlined),
+                if (_pairingKey case final key?) ...[
+                  const SizedBox(height: 16),
+                  SectionLabel(s.accessCodeReady),
+                  const SizedBox(height: 8),
+                  KCard(
+                    child: SelectableText(
+                      key.authorizedKeysLine,
+                      style: TextStyles.mono.copyWith(fontSize: 12, color: Palette.textSecondary),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _copyCode(key),
+                          icon: const Icon(Icons.copy_rounded, size: 18),
+                          label: Text(s.copy),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _shareCode(key),
+                          icon: const Icon(Icons.share_outlined, size: 18),
+                          label: Text(s.share),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ] else ...[
                 _field(
                   controller: _privateKey,
@@ -153,7 +199,11 @@ class _AddServerScreenState extends State<AddServerScreen> {
                       Flexible(child: Text(_stageText(s), overflow: TextOverflow.ellipsis)),
                     ],
                   )
-                : Text(s.checkAndContinue),
+                : Text(switch (_method) {
+                    _Method.otherPhone when _pairingKey == null => s.getAccessCode,
+                    _Method.otherPhone => s.connect,
+                    _ => s.checkAndContinue,
+                  }),
           ),
         ],
       ),
@@ -196,6 +246,15 @@ class _AddServerScreenState extends State<AddServerScreen> {
     return port == null || port < 1 || port > 65535 ? AppStrings.of(context).invalidPort : null;
   }
 
+  /// An already set-up server is added as ready; any failure here just leads to installation.
+  Future<Server> _adoptIfSetUp(Server server) async {
+    try {
+      return await widget.clients.adoptIfSetUp(server);
+    } on Object {
+      return server;
+    }
+  }
+
   String _stageText(AppStrings s) => switch (_stage) {
     AccessStage.installingKey => s.installingAccessKey,
     AccessStage.verifyingKey => s.verifyingKey,
@@ -210,9 +269,22 @@ class _AddServerScreenState extends State<AddServerScreen> {
     await Clipboard.setData(const ClipboardData(text: ''));
   }
 
+  Future<void> _copyCode(GeneratedKey key) async {
+    await Clipboard.setData(ClipboardData(text: key.authorizedKeysLine));
+    if (mounted) showMessage(context, AppStrings.of(context).copied);
+  }
+
+  Future<void> _shareCode(GeneratedKey key) async {
+    if (!await shareText(key.authorizedKeysLine)) await _copyCode(key);
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
+    if (_method == _Method.otherPhone && _pairingKey == null) {
+      setState(() => _pairingKey = generateEd25519Key());
+      return;
+    }
     final store = StoreScope.read(context);
     setState(() => _stage = AccessStage.connecting);
     try {
@@ -223,26 +295,40 @@ class _AddServerScreenState extends State<AddServerScreen> {
       final host = _host.text.trim();
       final port = int.parse(_port.text.trim());
       final user = _user.text.trim();
-      final server = _method == _Method.password
-          ? await widget.access.addWithPassword(
-              host: host,
-              port: port,
-              username: user,
-              password: _password.text,
-              onStage: onStage,
-            )
-          : await widget.access.addWithKey(
-              host: host,
-              port: port,
-              username: user,
-              privateKeyPem: '${_privateKey.text.trim()}\n',
-              passphrase: _passphrase.text,
-              onStage: onStage,
-            );
+      final added = switch (_method) {
+        _Method.password => await widget.access.addWithPassword(
+          host: host,
+          port: port,
+          username: user,
+          password: _password.text,
+          onStage: onStage,
+        ),
+        _Method.key => await widget.access.addWithKey(
+          host: host,
+          port: port,
+          username: user,
+          privateKeyPem: '${_privateKey.text.trim()}\n',
+          passphrase: _passphrase.text,
+          onStage: onStage,
+        ),
+        _Method.otherPhone => await widget.access.addWithKey(
+          host: host,
+          port: port,
+          username: user,
+          privateKeyPem: _pairingKey!.privateKeyPem,
+          onStage: onStage,
+        ),
+      };
       _password.clear();
+      final server = await _adoptIfSetUp(added);
       await store.put(server);
       if (!mounted) return;
-      openScreen(context, InstallOptionsScreen(serverId: server.id), replace: true);
+      if (server.status == ServerStatus.ready) {
+        showMessage(context, AppStrings.of(context).serverAdopted);
+        openScreen(context, ServerScreen(serverId: server.id), replace: true);
+      } else {
+        openScreen(context, InstallOptionsScreen(serverId: server.id), replace: true);
+      }
     } on Object catch (e) {
       if (!mounted) return;
       setState(() => _stage = null);

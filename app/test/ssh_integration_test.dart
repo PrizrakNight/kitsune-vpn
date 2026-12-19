@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kitsune/src/services/client_manager.dart';
+import 'package:kitsune/src/services/key_generator.dart';
 import 'package:kitsune/src/services/security_auditor.dart';
 import 'package:kitsune/src/services/server_access.dart';
 import 'package:kitsune/src/services/ssh_client.dart';
@@ -62,6 +64,30 @@ void main() {
     await expectLater(
       access.addWithPassword(host: host, port: port, username: 'root', password: 'wrong-password'),
       throwsA(isA<SshException>().having((e) => e.failure, 'failure', SshFailure.authFailed)),
+    );
+  }, skip: skip);
+
+  test('a fresh server is not mistaken for a set-up one', () async {
+    final server = await access.addWithPassword(host: host, port: port, username: 'root', password: password);
+    final adopted = await const ClientManager().adoptIfSetUp(server);
+    expect(adopted.status, server.status);
+    expect(adopted.summary, isNull);
+  }, skip: skip);
+
+  test('another phone gets access through an access code', () async {
+    final first = await access.addWithPassword(host: host, port: port, username: 'deploy', password: password);
+    final second = generateEd25519Key();
+    await access.authorizeDevice(first, second.authorizedKeysLine);
+    final paired = await access.addWithKey(
+      host: host,
+      port: port,
+      username: 'deploy',
+      privateKeyPem: second.privateKeyPem,
+    );
+    expect(paired.publicKeyBody, second.publicKeyBody);
+    await expectLater(
+      access.authorizeDevice(first, 'ssh-rsa AAAA not-a-kitsune-code'),
+      throwsA(isA<SshException>().having((e) => e.failure, 'failure', SshFailure.keyInvalid)),
     );
   }, skip: skip);
 

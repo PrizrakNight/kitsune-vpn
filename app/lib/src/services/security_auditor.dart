@@ -1,8 +1,5 @@
-import 'dart:convert';
-
 import '../models/security.dart';
 import '../models/server.dart';
-import '../util/shell.dart';
 import 'remote_scripts.dart';
 import 'server_access.dart';
 import 'ssh_client.dart';
@@ -51,18 +48,6 @@ class SecurityAuditor {
     }
   }
 
-  Future<Map<String, Object?>> _invoke(SshConnection c, Server server, String command, [String? id]) async {
-    const dir = RemoteScripts.workDir;
-    await c.run('mkdir -p $dir && chmod 700 $dir');
-    await c.upload('$dir/${RemoteScripts.security}', await RemoteScripts.load(RemoteScripts.security));
-    final args = [command, ?id].map(shellQuote).join(' ');
-    final trusted = shellQuote(server.publicKeyBody);
-    final result = await c.run(
-      'cd $dir && ${c.asRoot('env TRUSTED_KEYS=$trusted bash ${RemoteScripts.security} $args')}',
-    );
-    final output = result.stdout.trim().split('\n').lastWhere((l) => l.startsWith('{'), orElse: () => '');
-    if (output.isEmpty) throw SshException(SshFailure.connectionLost, result.stderr);
-    final decoded = jsonDecode(output);
-    return decoded is Map<String, Object?> ? decoded : const {};
-  }
+  Future<Map<String, Object?>> _invoke(SshConnection c, Server server, String command, [String? id]) =>
+      RemoteScripts.runJson(c, RemoteScripts.security, [command, ?id], env: {'TRUSTED_KEYS': server.publicKeyBody});
 }

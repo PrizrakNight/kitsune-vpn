@@ -6,7 +6,7 @@ class InstallOptions {
     this.domain = '',
     this.email = '',
     this.realitySni = 'auto',
-    this.clients = const ['phone', 'pc'],
+    this.firstClientName = 'main',
     this.hysteria = true,
     this.hysteriaObfs = false,
     this.firewall = true,
@@ -19,7 +19,7 @@ class InstallOptions {
     domain: json['domain'] as String? ?? '',
     email: json['email'] as String? ?? '',
     realitySni: json['realitySni'] as String? ?? 'auto',
-    clients: (json['clients'] as List<Object?>? ?? const ['phone', 'pc']).cast<String>(),
+    firstClientName: json['firstClientName'] as String? ?? 'main',
     hysteria: json['hysteria'] as bool? ?? true,
     hysteriaObfs: json['hysteriaObfs'] as bool? ?? false,
     firewall: json['firewall'] as bool? ?? true,
@@ -28,13 +28,14 @@ class InstallOptions {
     testSites: (json['testSites'] as List<Object?>? ?? const []).cast<String>(),
   );
 
-  static final RegExp profileNamePattern = RegExp(r'^[A-Za-z0-9_-]{1,32}$');
   static final RegExp hostPattern = RegExp(r'^([a-z0-9-]{1,63}\.)+[a-z0-9-]{2,63}$');
 
   final String domain;
   final String email;
   final String realitySni;
-  final List<String> clients;
+
+  /// Name of the client created on the first install; later clients are managed separately.
+  final String firstClientName;
   final bool hysteria;
   final bool hysteriaObfs;
   final bool firewall;
@@ -46,7 +47,7 @@ class InstallOptions {
     String? domain,
     String? email,
     String? realitySni,
-    List<String>? clients,
+    String? firstClientName,
     bool? hysteria,
     bool? hysteriaObfs,
     bool? firewall,
@@ -57,7 +58,7 @@ class InstallOptions {
     domain: domain ?? this.domain,
     email: email ?? this.email,
     realitySni: realitySni ?? this.realitySni,
-    clients: clients ?? this.clients,
+    firstClientName: firstClientName ?? this.firstClientName,
     hysteria: hysteria ?? this.hysteria,
     hysteriaObfs: hysteriaObfs ?? this.hysteriaObfs,
     firewall: firewall ?? this.firewall,
@@ -70,7 +71,7 @@ class InstallOptions {
     'domain': domain,
     'email': email,
     'realitySni': realitySni,
-    'clients': clients,
+    'firstClientName': firstClientName,
     'hysteria': hysteria,
     'hysteriaObfs': hysteriaObfs,
     'firewall': firewall,
@@ -85,7 +86,7 @@ class InstallOptions {
       'DOMAIN': domain,
       'EMAIL': email,
       'REALITY_SNI': realitySni.isEmpty ? 'auto' : realitySni,
-      'CLIENTS': clients.join(','),
+      'DEFAULT_CLIENT': firstClientName,
       'SSH_PORT': '$sshPort',
       'ENABLE_HY': _flag(hysteria),
       'HY_OBFS': _flag(hysteriaObfs),
