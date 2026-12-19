@@ -1,0 +1,171 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../l10n/app_strings.dart';
+import '../../l10n/server_text.dart';
+import '../../models/security.dart';
+import '../../services/security_auditor.dart';
+import '../../state/server_store.dart';
+import '../../theme/kitsune_theme.dart';
+import '../../theme/palette.dart';
+import '../error_text.dart';
+import '../widgets/common.dart';
+import 'security_result_screen.dart';
+
+enum _Phase { idle, applying, applied, failed }
+
+/// Walks through fixable issues one by one.
+class FixWizardScreen extends StatefulWidget {
+  const FixWizardScreen({
+    super.key,
+    required this.serverId,
+    required this.report,
+    this.auditor = const SecurityAuditor(),
+  });
+
+  final String serverId;
+  final SecurityReport report;
+  final SecurityAuditor auditor;
+
+  @override
+  State<FixWizardScreen> createState() => _FixWizardScreenState();
+}
+
+class _FixWizardScreenState extends State<FixWizardScreen> {
+  late final List<SecurityCheck> _issues = widget.report.fixable;
+  final List<SecurityCheck> _applied = [];
+  int _index = 0;
+  _Phase _phase = _Phase.idle;
+  String _resultText = '';
+
+  SecurityCheck get _current => _issues[_index];
+  bool get _isLast => _index == _issues.length - 1;
+
+  Future<void> _apply() async {
+    final s = AppStrings.of(context);
+    final server = StoreScope.read(context).byId(widget.serverId);
+    if (server == null) return;
+    setState(() => _phase = _Phase.applying);
+    try {
+      final result = await widget.auditor.apply(server, _current.id);
+      if (!mounted) return;
+      setState(() {
+        _phase = result.ok ? _Phase.applied : _Phase.failed;
+        _resultText = s.fixResult(result);
+        if (result.ok) _applied.add(_current);
+      });
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _phase = _Phase.failed;
+        _resultText = errorText(s, e);
+      });
+    }
+  }
+
+  void _next() {
+    if (_isLast) {
+      openScreen(
+        context,
+        SecurityResultScreen(serverId: widget.serverId, scoreBefore: widget.report.score, applied: _applied),
+        replace: true,
+      );
+      return;
+    }
+    setState(() {
+      _index++;
+      _phase = _Phase.idle;
+      _resultText = '';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final check = _current;
+    final busy = _phase == _Phase.applying;
+
+    return PopScope(
+      canPop: !busy,
+      child: Scaffold(
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            children: [
+              ScreenHeader(title: s.fixing, subtitle: s.issueOf(_index + 1, _issues.length), leadingIcon: Icons.close),
+              const SizedBox(height: 18),
+              StepBar(
+                colors: [
+                  for (var i = 0; i < _issues.length; i++) i <= _index ? Palette.accent : Palette.track,
+                ],
+              ),
+              const SizedBox(height: 22),
+              Text(s.checkTitle(check), style: TextStyles.headline),
+              const SizedBox(height: 8),
+              StatusPill(label: '${s.severity(check.severity)} · ${s.area(check.area)}', tone: Tone.accent, dot: false),
+              const SizedBox(height: 20),
+              _Block(title: s.whyItMatters, text: s.checkDetail(check)),
+              const SizedBox(height: 12),
+              _Block(title: s.whatWeDo, text: s.fixDescription(check)),
+              if (check.risky) ...[
+                const SizedBox(height: 12),
+                InfoBanner(text: s.safetyNote, icon: Icons.restore),
+              ],
+              if (_resultText.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                InfoBanner(
+                  text: _resultText,
+                  icon: _phase == _Phase.applied ? Icons.check_circle_outline : Icons.error_outline,
+                  tone: _phase == _Phase.applied ? Tone.success : Tone.danger,
+                ),
+              ],
+            ],
+          ),
+        ),
+        bottomNavigationBar: BottomActions(
+          children: switch (_phase) {
+            _Phase.idle => [
+              FilledButton(onPressed: _apply, child: Text(s.applyFix)),
+              OutlinedButton(onPressed: _next, child: Text(_isLast ? s.seeResult : s.skip)),
+            ],
+            _Phase.applying => [
+              FilledButton(
+                onPressed: null,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                    const SizedBox(width: 12),
+                    Text(check.risky ? s.verifyingAccess : s.applying),
+                  ],
+                ),
+              ),
+            ],
+            _Phase.applied || _Phase.failed => [
+              FilledButton(onPressed: _next, child: Text(_isLast ? s.seeResult : s.nextIssue)),
+              if (_phase == _Phase.failed) OutlinedButton(onPressed: _apply, child: Text(s.retry)),
+            ],
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _Block extends StatelessWidget {
+  const _Block({required this.title, required this.text});
+
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => KCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionLabel(title),
+        const SizedBox(height: 8),
+        Text(text, style: TextStyles.body),
+      ],
+    ),
+  );
+}

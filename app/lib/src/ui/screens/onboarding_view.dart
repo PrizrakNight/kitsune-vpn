@@ -1,0 +1,224 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../l10n/app_strings.dart';
+import '../../theme/kitsune_theme.dart';
+import '../../theme/palette.dart';
+import '../widgets/common.dart';
+import '../widgets/visuals.dart';
+import 'add_server_screen.dart';
+
+/// First-launch screen shown while no servers are added.
+class OnboardingView extends StatelessWidget {
+  const OnboardingView({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    return Scaffold(
+      body: Stack(
+        children: [
+          const Positioned(top: 0, left: 0, right: 0, height: 420, child: _ParticleBackdrop()),
+          SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+              children: [
+                const SizedBox(height: 24),
+                Center(
+                  child: Container(
+                    width: 112,
+                    height: 112,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Palette.background.withValues(alpha: 0.72),
+                      border: Border.all(color: Palette.infoBorder),
+                    ),
+                    child: const Center(child: FoxLogo(size: 56)),
+                  ),
+                ),
+                const SizedBox(height: 28),
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(18, 6, 14, 6),
+                    decoration: BoxDecoration(
+                      color: Palette.background.withValues(alpha: 0.78),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: Palette.infoBorder),
+                    ),
+                    child: const Text(
+                      'KITSUNE',
+                      style: TextStyle(
+                        fontFamily: Fonts.display,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 4.5,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  s.onboardingTitle,
+                  textAlign: TextAlign.center,
+                  style: TextStyles.headline.copyWith(fontSize: 32, height: 1.1),
+                ),
+                const SizedBox(height: 10),
+                Text(s.onboardingSubtitle, textAlign: TextAlign.center, style: TextStyles.body.copyWith(fontSize: 15)),
+                const SizedBox(height: 28),
+                _Feature(icon: Icons.dns_outlined, title: s.featureOwnServerTitle, text: s.featureOwnServerText),
+                const SizedBox(height: 10),
+                _Feature(icon: Icons.visibility_off_outlined, title: s.featureNoLogsTitle, text: s.featureNoLogsText),
+                const SizedBox(height: 10),
+                _Feature(icon: Icons.key_outlined, title: s.featureKeysTitle, text: s.featureKeysText),
+              ],
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FilledButton.icon(
+              onPressed: () => openScreen(context, const AddServerScreen()),
+              icon: const Icon(Icons.add),
+              label: Text(s.addFirstServer),
+            ),
+            TextButton(onPressed: () => _showVpsTips(context), child: Text(s.whichVps)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showVpsTips(BuildContext context) {
+    final s = AppStrings.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(s.vpsTipsTitle, style: TextStyles.title),
+              const SizedBox(height: 12),
+              for (final tip in s.vpsTips)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(top: 6),
+                        child: Icon(Icons.circle, size: 6, color: Palette.glow),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(tip, style: TextStyles.body)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Feature extends StatelessWidget {
+  const _Feature({required this.icon, required this.title, required this.text});
+
+  final IconData icon;
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => KCard(
+    radius: 16,
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    child: Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(color: Palette.plum, borderRadius: BorderRadius.circular(10)),
+          child: Icon(icon, size: 18, color: Palette.link),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Palette.text)),
+              const SizedBox(height: 2),
+              Text(text, style: TextStyles.caption),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Glowing particle band drawn behind the onboarding emblem.
+class _ParticleBackdrop extends StatelessWidget {
+  const _ParticleBackdrop();
+
+  @override
+  Widget build(BuildContext context) => const ExcludeSemantics(
+    child: RepaintBoundary(child: CustomPaint(painter: _ParticlePainter())),
+  );
+}
+
+class _ParticlePainter extends CustomPainter {
+  const _ParticlePainter();
+
+  static const int _count = 900;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final glow = Paint()
+      ..shader = RadialGradient(
+        colors: [Palette.plumSelected.withValues(alpha: 0.9), Palette.background.withValues(alpha: 0)],
+      ).createShader(Rect.fromCircle(center: Offset(size.width * 0.62, size.height * 0.42), radius: size.width * 0.7));
+    canvas.drawRect(Offset.zero & size, glow);
+
+    final random = math.Random(7);
+    final dot = Paint();
+    for (var i = 0; i < _count; i++) {
+      final t = random.nextDouble();
+      final x = size.width * (1.15 - t * 0.85);
+      final y = size.height * t + _gauss(random) * size.height * 0.08;
+      final spread = _gauss(random) * size.width * 0.18 * (0.3 + t);
+      final distance = spread.abs() / (size.width * 0.18);
+      dot.color = Color.lerp(Palette.accentSoft, Palette.accent, distance.clamp(0, 1))!
+          .withValues(alpha: (0.85 - distance * 0.5).clamp(0.08, 0.85));
+      canvas.drawCircle(Offset(x + spread, y), 0.6 + random.nextDouble() * 1.3, dot);
+    }
+
+    final fade = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0x0007030A), Color(0xD907030A), Palette.background],
+        stops: [0.35, 0.75, 1],
+      ).createShader(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, fade);
+  }
+
+  static double _gauss(math.Random random) {
+    final u = random.nextDouble().clamp(1e-9, 1.0);
+    final v = random.nextDouble();
+    return math.sqrt(-2 * math.log(u)) * math.cos(2 * math.pi * v);
+  }
+
+  @override
+  bool shouldRepaint(_ParticlePainter old) => false;
+}
