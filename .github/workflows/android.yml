@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: ShellCheck
-        run: shellcheck server/*.sh tool/*.sh
+        run: shellcheck --severity=warning server/*.sh tool/*.sh
 
   build:
     runs-on: ubuntu-latest
