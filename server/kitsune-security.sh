@@ -50,13 +50,28 @@ nginx_active() { systemctl is-active --quiet nginx 2>/dev/null; }
 reload_ssh() { systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || service ssh reload 2>/dev/null || true; }
 
 # Foreign keys: authorized_keys entries not created by Kitsune and not trusted by the app
+SECRET_FILES=(/usr/local/etc/xray/config.json /etc/hysteria/config.yaml /etc/hysteria/key.pem /etc/kitsune/state.env)
+# Secret files that other local users can read.
+readable_secrets() {
+  local f; for f in "${SECRET_FILES[@]}"; do
+    [[ -e "$f" ]] && (( 8#$(stat -c %a "$f") & 8#007 )) && printf '%s\n' "$f"
+  done; return 0
+}
+service_group() {
+  local g u
+  g="$(systemctl show -p Group --value "$1" 2>/dev/null)"; [[ -n "$g" ]] && { echo "$g"; return; }
+  u="$(systemctl show -p User --value "$1" 2>/dev/null)"; id -gn "${u:-root}" 2>/dev/null || echo root
+}
+latest_release() { curl -fsS --max-time 6 "https://api.github.com/repos/$1/releases/latest" 2>/dev/null | jq -r '.tag_name // empty' 2>/dev/null; }
+# version_older <current> <latest>: true when current is lower than latest.
+version_older() { [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n1)" == "$1" ]]; }
+
 foreign_keys() {
   [[ -f "$AK" ]] || return 0
-  local line body comment
+  local line body
   while IFS= read -r line; do
     [[ -z "${line// }" || "$line" == \#* ]] && continue
-    read -r _ body comment <<<"$(sed -E 's/^(.* )?(ssh-|ecdsa-|sk-)/\2/' <<<"$line")"
-    [[ "$comment" == kitsune@* ]] && continue
+    read -r _ body _ <<<"$(sed -E 's/^(.* )?(ssh-|ecdsa-|sk-)/\2/' <<<"$line")"
     [[ -n "$body" && " $TRUSTED_KEYS " == *" $body "* ]] && continue
     printf '%s\n' "$line"
   done <"$AK"
@@ -139,6 +154,29 @@ audit() {
     if [[ "$(jq -r '.log.access // ""' /usr/local/etc/xray/config.json 2>/dev/null)" == none ]]; then
       add xray_logs ok - privacy 0 0 "Xray access log is off" ""
     else add xray_logs issue mid privacy 1 0 "Xray logs visited sites" "Addresses of the sites you open through the VPN end up in the Xray log. It will be disabled."; fi
+  fi
+
+  # Secrets readable by other users
+  local loose; loose="$(readable_secrets | paste -sd ',' | sed 's/,/, /g')"
+  if [[ -n "$loose" ]]; then
+    add secret_files issue mid system 1 0 "Secret files are readable by everyone" "Any local user or compromised service can read VPN keys from: $loose. Access will be limited to root and the VPN services." files="$loose"
+  else add secret_files ok - system 0 0 "VPN keys are protected" ""; fi
+
+  # VPN software versions
+  if have curl && have jq; then
+    local cur latest old=()
+    if [[ -x /usr/local/bin/xray ]]; then
+      cur="$(/usr/local/bin/xray version 2>/dev/null | awk 'NR==1{print $2}')"; latest="$(latest_release XTLS/Xray-core)"; latest="${latest#v}"
+      [[ -n "$cur" && -n "$latest" ]] && version_older "$cur" "$latest" && old+=("Xray $cur -> $latest")
+    fi
+    if have hysteria; then
+      cur="$(hysteria version 2>/dev/null | awk '/^Version:/{print $2}')"; cur="${cur#v}"; latest="$(latest_release apernet/hysteria)"; latest="${latest#app/v}"
+      [[ -n "$cur" && -n "$latest" ]] && version_older "$cur" "$latest" && old+=("Hysteria2 $cur -> $latest")
+    fi
+    if (( ${#old[@]} )); then
+      local list; list="$(printf '%s\n' "${old[@]}" | paste -sd ',' | sed 's/,/, /g')"
+      add vpn_updates issue mid updates 0 0 "VPN software is outdated" "New versions: $list. Use Reinstall in the app: keys and client links stay the same." versions="$list"
+    else add vpn_updates ok - updates 0 0 "VPN software is up to date" ""; fi
   fi
 
   # Hosting agent
@@ -270,7 +308,8 @@ fix_xray_logs() {
   rb "cp -p '$STATE/backup/$ID/config.json' '$f'"; rb "systemctl restart xray"; end_rb
   jq '.log = ((.log // {}) + {access: "none", dnsLog: false})' "$f" >"$f.kitsune.json" && /usr/local/bin/xray run -test -c "$f.kitsune.json" >/dev/null 2>&1 \
     || { rm -f "$f.kitsune.json"; out_fail xray_rejected "Xray rejected the modified config; nothing was changed."; }
-  mv "$f.kitsune.json" "$f"; chmod 644 "$f"; systemctl restart xray
+  chgrp "$(service_group xray)" "$f.kitsune.json"; chmod 640 "$f.kitsune.json"
+  mv "$f.kitsune.json" "$f"; systemctl restart xray
   out_ok xray_logs_off "Xray access log disabled."
 }
 fix_hoster_agent() {
@@ -286,6 +325,28 @@ fix_time_sync() {
 }
 
 # ---------------------------------------------------------------- main
+fix_secret_files() {
+  local f unit loose; loose="$(readable_secrets)"
+  [[ -n "$loose" ]] || { end_rb; out_ok already_ok "Secret files are already protected."; return; }
+  while IFS= read -r f; do
+    rb "chown $(stat -c '%u:%g' "$f") '$f'; chmod $(stat -c %a "$f") '$f'"
+  done <<<"$loose"
+  rb "systemctl try-restart xray hysteria-server 2>/dev/null || true"; end_rb
+  while IFS= read -r f; do
+    case "$f" in
+      /usr/local/etc/xray/*) chgrp "$(service_group xray)" "$f"; chmod 640 "$f" ;;
+      /etc/hysteria/*) chgrp "$(service_group hysteria-server)" "$f"; chmod 640 "$f" ;;
+      *) chmod 600 "$f" ;;
+    esac
+  done <<<"$loose"
+  for unit in xray hysteria-server; do
+    systemctl is-active --quiet "$unit" || continue
+    systemctl restart "$unit"; sleep 2
+    systemctl is-active --quiet "$unit" || { bash "$RB"; out_fail service_failed "$unit did not start with the new permissions; they were restored." service="$unit"; }
+  done
+  out_ok secret_files_protected "Access to VPN keys is limited to root and the VPN services."
+}
+
 case "$CMD" in
   audit) audit ;;
   apply)

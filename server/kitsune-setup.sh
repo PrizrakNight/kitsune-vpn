@@ -33,6 +33,11 @@ NGINX_LOCAL_PORT=8443
 XRAY_BIN=/usr/local/bin/xray
 XRAY_CFG=/usr/local/etc/xray/config.json
 XRAY_CFG_NEW=/usr/local/etc/xray/config.new.json   # Xray detects the config format by extension
+# Third-party installers, pinned to reviewed commits and verified before they run.
+XRAY_INSTALLER_URL=https://raw.githubusercontent.com/XTLS/Xray-install/9d3ad49a3294d4c1d042f1fb6a16360b4d1befd1/install-release.sh
+XRAY_INSTALLER_SHA256=91fd40e9b6f222b5819f3ba91f0bfb4bb8c4d425a7c0ffe9d8b155d25ed79609
+HY_INSTALLER_URL=https://raw.githubusercontent.com/apernet/hysteria/9e099131c474a699d2c310bab676d0d717c497f0/scripts/install_server.sh
+HY_INSTALLER_SHA256=7eff77a205445d5a2f846b57433369e465bb767e5c228d2f3785012a6a5f3fc5
 SNI_CANDIDATES=(dl.google.com www.samsung.com github.com www.amazon.com www.cloudflare.com www.nvidia.com)
 export DEBIAN_FRONTEND=noninteractive
 
@@ -64,7 +69,8 @@ save_state() {
   for v in "${DERIVED[@]}"; do
     [[ -n "${!v+x}" ]] || declare -p "$v" &>/dev/null || continue
     declare -p "$v" 2>/dev/null
-  done | sed -e 's/^declare -- /declare -g /' -e 's/^declare -A /declare -gA /' -e 's/^declare -x /declare -gx /' >"$STATE.tmp"
+  done | sed -e 's/^declare -- /declare -g /' -e 's/^declare -A /declare -gA /' -e 's/^declare -x /declare -gx /' \
+    | (umask 077; cat >"$STATE.tmp")
   mv "$STATE.tmp" "$STATE"; chmod 600 "$STATE"
 }
 
@@ -80,6 +86,17 @@ note()  { msg info "$@"; }
 warnn() { msg warn "$@"; }
 fail()  { msg error "$@"; exit 1; }
 uri()   { jq -rn --arg s "$1" '$s|@uri'; }
+# fetch_verified <url> <sha256> <destination>: download a file and check its SHA-256.
+fetch_verified() {
+  curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$3" "$1" || fail download_failed "Could not download $1" url="$1"
+  echo "$2  $3" | sha256sum --check --status || { rm -f "$3"; fail checksum_mismatch "Checksum mismatch for $1" url="$1"; }
+}
+# service_group <unit>: group a systemd service runs as.
+service_group() {
+  local g u
+  g="$(systemctl show -p Group --value "$1" 2>/dev/null)"; [[ -n "$g" ]] && { echo "$g"; return; }
+  u="$(systemctl show -p User --value "$1" 2>/dev/null)"; id -gn "${u:-root}" 2>/dev/null || echo root
+}
 apt_install() { apt-get install -y -o Dpkg::Progress-Fancy=0 --no-install-recommends "$@"; }
 
 SPIN='|/-\'
@@ -214,7 +231,7 @@ EOF
 
 step_xray_install() {
   local inst; inst="$(mktemp)"
-  curl -fsSL --retry 3 -o "$inst" https://github.com/XTLS/Xray-install/raw/main/install-release.sh
+  fetch_verified "$XRAY_INSTALLER_URL" "$XRAY_INSTALLER_SHA256" "$inst"
   bash "$inst" install
   rm -f "$inst"
   [[ -x "$XRAY_BIN" ]] || fail xray_install_failed "Xray was not installed."
@@ -368,7 +385,8 @@ step_xray_config() {
     ])}
   }' >"$XRAY_CFG_NEW"
   "$XRAY_BIN" run -test -c "$XRAY_CFG_NEW" || fail xray_config_rejected "Xray rejected the generated config (see the step log)."
-  mv "$XRAY_CFG_NEW" "$XRAY_CFG"; chmod 644 "$XRAY_CFG"
+  chgrp "$(service_group xray)" "$XRAY_CFG_NEW"; chmod 640 "$XRAY_CFG_NEW"
+  mv "$XRAY_CFG_NEW" "$XRAY_CFG"
   local busy proc
   busy="$(ss -H -ltnp "sport = :$XRAY_PORT" | grep -v '"xray"' || true)"
   if [[ -n "$busy" ]]; then
@@ -384,9 +402,16 @@ step_xray_config() {
 }
 
 step_hysteria() {
-  local inst; inst="$(mktemp)"
-  curl -fsSL --retry 3 -o "$inst" https://get.hy2.sh/
-  bash "$inst"; rm -f "$inst"
+  local inst bin arch tag; inst="$(mktemp)"; bin="$(mktemp)"
+  case "$(uname -m)" in x86_64) arch=amd64 ;; *) arch=arm64 ;; esac
+  tag="$(curl -fsSL --retry 3 https://api.github.com/repos/apernet/hysteria/releases/latest | jq -r '.tag_name // empty')"
+  [[ "$tag" == app/v* ]] || fail download_failed "Could not find the latest Hysteria2 release." url="api.github.com"
+  local sum; sum="$(curl -fsSL --retry 3 "https://github.com/apernet/hysteria/releases/download/$tag/hashes.txt" \
+    | awk -v f="build/hysteria-linux-$arch" '$2==f{print $1}')"
+  [[ "$sum" =~ ^[0-9a-f]{64}$ ]] || fail download_failed "Could not read Hysteria2 release checksums." url="hashes.txt"
+  fetch_verified "https://github.com/apernet/hysteria/releases/download/$tag/hysteria-linux-$arch" "$sum" "$bin"
+  fetch_verified "$HY_INSTALLER_URL" "$HY_INSTALLER_SHA256" "$inst"
+  bash "$inst" --local "$bin"; rm -f "$inst" "$bin"
   command -v hysteria >/dev/null || fail hy_install_failed "Hysteria2 was not installed."
   mkdir -p /etc/hysteria
   if [[ -n "$DOMAIN" ]]; then
@@ -479,7 +504,7 @@ step_hardening() {
 
 step_links() {
   local OUT="$WORKDIR/out" tag="${DOMAIN:-$SERVER_IP}" summary="[]" n vless hy links sub
-  rm -rf "$OUT"; mkdir -p "$OUT"
+  rm -rf "$OUT"; mkdir -p "$OUT"; chmod 700 "$OUT"
   [[ -n "$DOMAIN" ]] && mkdir -p "$WEBROOT/s/$SUB_TOKEN"
   for n in "${CLIENT_LIST[@]}"; do
     vless="vless://${UUIDS[$n]}@${SERVER_IP}:${XRAY_PORT}?encryption=none&security=reality&sni=$(uri "$SNI")&fp=chrome&pbk=${PUBLIC_KEY}&sid=${SHORT_ID}&type=xhttp&path=$(uri "$XHTTP_PATH")&mode=auto#$(uri "Kitsune | $n | $tag")"

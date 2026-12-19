@@ -102,7 +102,7 @@ sudo bash kitsune-security.sh undo <id>
 ```
 
 `TRUSTED_KEYS` lists base64 bodies of public keys the client uses; such keys are never reported or removed.
-Keys whose comment starts with `kitsune@` are trusted as well.
+Every other key is reported, whatever its comment says, because a comment can be forged.
 
 ### audit
 
