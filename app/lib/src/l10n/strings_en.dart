@@ -474,8 +474,7 @@ class EnStrings extends AppStrings {
     'xray_logs': 'Addresses of the sites you open through the VPN end up in the Xray log.',
     'hoster_agent': 'qemu-guest-agent lets the provider run commands on the server. Disabling it may break password reset in the provider\'s panel.',
     'time_sync': 'REALITY is sensitive to clock drift: the VPN may fail to connect.',
-    'secret_files':
-        'Any local user or hacked service can read VPN keys from: {files}. Access will be limited to root and the VPN services.',
+    'secret_files': 'Any local user or hacked service can read VPN keys from: {files}. Access will be limited to root and the VPN services.',
     'vpn_updates': 'New versions: {versions}. Use Reinstall in the server menu: keys and client configs stay the same.',
     'ssh_port': 'Not protection by itself, but it removes scanner noise from the logs. Change it manually.',
     'sudo_users': 'Make sure you know each of them. Kitsune never removes users.',
