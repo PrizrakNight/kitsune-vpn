@@ -1,0 +1,52 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    env:
+      OSV_SCANNER_VERSION: v2.8.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          cache: true
+
+      - name: Resolve dependencies from the lockfile
+        run: |
+          flutter pub get
+          echo '----- BEGIN LOCK -----'
+          cat pubspec.lock
+          echo '----- END LOCK -----'
+
+      - name: Report outdated packages
+        run: flutter pub outdated
+
+      - name: Install OSV-Scanner
+        working-directory: ${{ runner.temp }}
+        run: |
+          base="https://github.com/google/osv-scanner/releases/download/$OSV_SCANNER_VERSION"
+          curl -fsSLO "$base/osv-scanner_linux_amd64"
+          curl -fsSLO "$base/osv-scanner_SHA256SUMS"
+          grep ' osv-scanner_linux_amd64$' osv-scanner_SHA256SUMS | sha256sum --check --strict
+          install -m 755 osv-scanner_linux_amd64 /usr/local/bin/osv-scanner
+
+      - name: Scan for known vulnerabilities
+        run: osv-scanner scan source --lockfile pubspec.lock
