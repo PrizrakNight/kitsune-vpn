@@ -25,8 +25,7 @@ class Installer {
   }) async {
     await connection.ensureRoot();
     const dir = RemoteScripts.workDir;
-    await connection.run('mkdir -p $dir && chmod 700 $dir');
-    await connection.upload('$dir/${RemoteScripts.setup}', await RemoteScripts.load(RemoteScripts.setup));
+    await RemoteScripts.upload(connection, [RemoteScripts.setup, RemoteScripts.clients]);
     await connection.upload(
       '$dir/$_params',
       options.toParamsEnv(sshPort: sshPort, regenerate: regenerate, skipSteps: skipSteps),

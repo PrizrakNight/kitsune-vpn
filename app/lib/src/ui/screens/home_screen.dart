@@ -5,7 +5,7 @@ import '../../models/server.dart';
 import '../../state/server_store.dart';
 import '../../theme/kitsune_theme.dart';
 import '../../theme/palette.dart';
-import '../../util/secure_clipboard.dart';
+import '../../util/platform_bridge.dart';
 import '../config_text.dart';
 import '../widgets/common.dart';
 import '../widgets/visuals.dart';
@@ -191,10 +191,10 @@ class _ServerCard extends StatelessWidget {
               Expanded(
                 child: Align(
                   alignment: Alignment.centerRight,
-                  child: server.status == ServerStatus.ready && summary != null && summary.clients.isNotEmpty
+                  child: server.status == ServerStatus.ready && summary != null && summary.activeClients.isNotEmpty
                       ? FilledButton.icon(
                           style: _compactButton,
-                          onPressed: () => _copy(context, summary.clients.first),
+                          onPressed: () => _copy(context, summary.activeClients.first),
                           icon: const Icon(Icons.copy_rounded, size: 16),
                           label: Text(s.copyConfig, overflow: TextOverflow.ellipsis),
                         )
@@ -223,6 +223,6 @@ class _ServerCard extends StatelessWidget {
 
   Future<void> _copy(BuildContext context, ClientProfile profile) async {
     await copySensitive(configText(profile, ConfigFormat.smart));
-    if (context.mounted) showMessage(context, AppStrings.of(context).pasteHintJson);
+    if (context.mounted) showMessage(context, AppStrings.of(context).copied);
   }
 }

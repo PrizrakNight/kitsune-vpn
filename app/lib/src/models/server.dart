@@ -116,6 +116,12 @@ class ServerSummary {
     required this.verify,
   });
 
+  /// Builds a summary from `kitsune-clients.sh list`, keeping [verify] from the last install.
+  factory ServerSummary.fromListing(Map<String, Object?> json, {List<ServerMessage> verify = const []}) {
+    final server = json['server'] as Map<String, Object?>? ?? const {};
+    return ServerSummary.fromJson({...server, 'clients': json['clients']}).copyWith(verify: verify);
+  }
+
   factory ServerSummary.fromJson(Map<String, Object?> json) => ServerSummary(
     serverIp: json['server_ip'] as String? ?? '',
     domain: json['domain'] as String? ?? '',
@@ -140,6 +146,19 @@ class ServerSummary {
   final List<ClientProfile> clients;
   final List<ServerMessage> verify;
 
+  /// Clients that currently have access.
+  List<ClientProfile> get activeClients => clients.where((c) => c.active).toList();
+
+  ServerSummary copyWith({List<ClientProfile>? clients, List<ServerMessage>? verify}) => ServerSummary(
+    serverIp: serverIp,
+    domain: domain,
+    realitySni: realitySni,
+    adblock: adblock,
+    hysteria: hysteria,
+    clients: clients ?? this.clients,
+    verify: verify ?? this.verify,
+  );
+
   Map<String, Object?> toJson() => {
     'server_ip': serverIp,
     'domain': domain,
@@ -151,10 +170,14 @@ class ServerSummary {
   };
 }
 
-/// Client configs generated for one access profile.
+/// One client (access key) on a server, with its configs.
 class ClientProfile {
   const ClientProfile({
+    required this.id,
     required this.name,
+    required this.created,
+    required this.expires,
+    required this.active,
     required this.vlessLink,
     required this.hysteriaLink,
     required this.subscriptionUrl,
@@ -163,7 +186,11 @@ class ClientProfile {
   });
 
   factory ClientProfile.fromJson(Map<String, Object?> json) => ClientProfile(
+    id: json['id'] as String? ?? json['name'] as String? ?? '',
     name: json['name'] as String? ?? '',
+    created: _time(json['created']),
+    expires: _time(json['expires']),
+    active: json['active'] as bool? ?? true,
     vlessLink: json['vless'] as String? ?? '',
     hysteriaLink: json['hysteria2'] as String? ?? '',
     subscriptionUrl: json['subscription_url'] as String? ?? '',
@@ -171,7 +198,15 @@ class ClientProfile {
     fullConfig: json['full_json'] as Map<String, Object?>? ?? const {},
   );
 
+  final String id;
   final String name;
+  final DateTime? created;
+
+  /// When access ends; `null` means never.
+  final DateTime? expires;
+
+  /// Whether the client still has access, as reported by the server.
+  final bool active;
   final String vlessLink;
   final String hysteriaLink;
   final String subscriptionUrl;
@@ -179,11 +214,20 @@ class ClientProfile {
   final Map<String, Object?> fullConfig;
 
   Map<String, Object?> toJson() => {
+    'id': id,
     'name': name,
+    'created': _seconds(created),
+    'expires': _seconds(expires),
+    'active': active,
     'vless': vlessLink,
     'hysteria2': hysteriaLink,
     'subscription_url': subscriptionUrl,
     'smart_json': smartConfig,
     'full_json': fullConfig,
   };
+
+  static DateTime? _time(Object? seconds) =>
+      seconds is int && seconds > 0 ? DateTime.fromMillisecondsSinceEpoch(seconds * 1000) : null;
+
+  static int _seconds(DateTime? time) => time == null ? 0 : time.millisecondsSinceEpoch ~/ 1000;
 }

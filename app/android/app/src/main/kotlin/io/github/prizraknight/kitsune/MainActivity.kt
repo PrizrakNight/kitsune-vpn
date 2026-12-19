@@ -3,6 +3,7 @@ package io.github.prizraknight.kitsune
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.PersistableBundle
@@ -21,11 +22,15 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CLIPBOARD_CHANNEL)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "copySensitive" -> {
                         copySensitive(call.argument<String>("text").orEmpty())
+                        result.success(null)
+                    }
+                    "share" -> {
+                        share(call.argument<String>("text").orEmpty())
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -46,7 +51,15 @@ class MainActivity : FlutterActivity() {
         getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
     }
 
+    private fun share(text: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        startActivity(Intent.createChooser(send, null))
+    }
+
     private companion object {
-        const val CLIPBOARD_CHANNEL = "io.github.prizraknight.kitsune/clipboard"
+        const val CHANNEL = "io.github.prizraknight.kitsune/platform"
     }
 }

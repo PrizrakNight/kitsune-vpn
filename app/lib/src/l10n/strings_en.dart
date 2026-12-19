@@ -193,17 +193,6 @@ class EnStrings extends AppStrings {
   @override
   String get camouflageDialogNote => 'Leave empty to pick automatically. The site must support TLS 1.3 and HTTP/2.';
   @override
-  String get sectionProfiles => 'Access profiles';
-  @override
-  String get profilesNote =>
-      'Every device gets its own config with its own key. Lost a phone? Disable only its profile; the others keep working.';
-  @override
-  String get addProfile => 'Add';
-  @override
-  String get profileNameLabel => 'Profile name';
-  @override
-  String get profileNameInvalid => 'Latin letters, digits, _ and - only';
-  @override
   String get sectionProtocols => 'Protocols';
   @override
   String get protocolMain => 'VLESS + XHTTP + REALITY';
@@ -326,7 +315,75 @@ class EnStrings extends AppStrings {
   };
 
   @override
-  String get configForDevice => 'Config for device';
+  String get clients => 'Configs';
+  @override
+  String get addClient => 'Add config';
+  @override
+  String get noClients => 'No configs yet. Add one to connect a device.';
+  @override
+  String get clientNameLabel => 'Name';
+  @override
+  String get clientNameHint => 'For example, Mom\'s phone';
+  @override
+  String get clientNameInvalid => '1 to 40 characters';
+  @override
+  String get validity => 'Valid for';
+  @override
+  String get validityNever => 'No expiry';
+  @override
+  String get validityDay => '1 day';
+  @override
+  String get validity3Days => '3 days';
+  @override
+  String get validity30Days => '30 days';
+  @override
+  String get validityCustom => 'Pick a date';
+  @override
+  String get create => 'Create';
+  @override
+  String get expired => 'Expired';
+  @override
+  String get pasteHint => 'Import it in any app that supports Xray: from the clipboard or by scanning the QR code.';
+  @override
+  String get revoke => 'Revoke';
+  @override
+  String get revoked => 'Config revoked';
+  @override
+  String get errNameTaken => 'A config with this name already exists.';
+  @override
+  String get errServerBusy => 'The server is busy with another change. Try again in a minute.';
+  @override
+  String get addDevice => 'Add device';
+  @override
+  String get addDeviceNote =>
+      'Paste the access code shown by Kitsune on the other phone. That phone will be able to manage this server.';
+  @override
+  String get accessCode => 'Access code';
+  @override
+  String get accessCodeInvalid => 'This is not a Kitsune access code.';
+  @override
+  String get deviceAdded => 'Device added. Tap “Connect” on the other phone.';
+  @override
+  String get serverAdopted => 'The server is already set up, so it was added without installing.';
+  @override
+  String get methodOtherPhone => 'Other phone';
+  @override
+  String get otherPhoneNote =>
+      'Kitsune creates a key for this phone. On the phone that already manages the server, open the server, tap ⋮ → Add device and paste the code.';
+  @override
+  String get getAccessCode => 'Get access code';
+  @override
+  String get accessCodeReady => 'Access code for this phone';
+  @override
+  String get share => 'Share';
+  @override
+  String get connect => 'Connect';
+  @override
+  String get firstClientName => 'Main';
+  @override
+  String validUntil(String date) => 'Until $date';
+  @override
+  String revokeConfirm(String name) => '“$name” will lose access right away. This cannot be undone.';
   @override
   String get configFormat => 'Config format';
   @override
@@ -341,13 +398,7 @@ class EnStrings extends AppStrings {
   @override
   String get formatFullHint => 'All traffic and DNS through the VPN, including local sites.';
   @override
-  String get formatLinkHint => 'A short vless:// link. DNS is configured in v2rayNG itself.';
-  @override
-  String get pasteHintJson => 'In v2rayNG: + → Import custom config from clipboard';
-  @override
-  String get pasteHintLink => 'In v2rayNG: + → Import from clipboard';
-  @override
-  String copyFor(String device) => 'For "$device" · paste into v2rayNG';
+  String get formatLinkHint => 'A vless:// link. Works in almost any client; DNS settings stay up to the client.';
   @override
   String get qrCode => 'QR';
   @override

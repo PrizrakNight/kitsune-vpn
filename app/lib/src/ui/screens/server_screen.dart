@@ -6,31 +6,60 @@ import '../../l10n/app_strings.dart';
 import '../../l10n/server_text.dart';
 import '../../models/server.dart';
 import '../../models/server_message.dart';
+import '../../services/client_manager.dart';
+import '../../services/server_access.dart';
 import '../../state/server_store.dart';
 import '../../theme/kitsune_theme.dart';
 import '../../theme/palette.dart';
-import '../../util/secure_clipboard.dart';
-import '../config_text.dart';
+import '../error_text.dart';
 import '../widgets/common.dart';
-import '../widgets/visuals.dart';
+import 'client_sheets.dart';
 import 'install_options_screen.dart';
 import 'security_screen.dart';
 
-enum _MenuAction { reinstall, delete }
+enum _MenuAction { addDevice, reinstall, delete }
 
-/// A ready server: client configs, QR code and maintenance actions.
+/// A ready server: its configs, access for other devices and maintenance actions.
 class ServerScreen extends StatefulWidget {
-  const ServerScreen({super.key, required this.serverId});
+  const ServerScreen({
+    super.key,
+    required this.serverId,
+    this.clients = const ClientManager(),
+    this.access = const ServerAccess(),
+  });
 
   final String serverId;
+  final ClientManager clients;
+  final ServerAccess access;
 
   @override
   State<ServerScreen> createState() => _ServerScreenState();
 }
 
 class _ServerScreenState extends State<ServerScreen> {
-  int _profileIndex = 0;
-  ConfigFormat _format = ConfigFormat.smart;
+  bool _refreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
+  }
+
+  /// Reloads the clients from the server, so expired ones show up as such.
+  Future<void> _refresh() async {
+    final store = StoreScope.read(context);
+    final server = store.byId(widget.serverId);
+    if (server == null || server.summary == null) return;
+    setState(() => _refreshing = true);
+    try {
+      final summary = await widget.clients.list(server);
+      await store.put(server.copyWith(summary: summary));
+    } on Object catch (e) {
+      if (mounted) showMessage(context, errorText(AppStrings.of(context), e));
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,115 +67,82 @@ class _ServerScreenState extends State<ServerScreen> {
     final store = StoreScope.of(context);
     final server = store.byId(widget.serverId);
     if (server == null) return const Scaffold();
-
     final summary = server.summary;
-    final profiles = summary?.clients ?? const <ClientProfile>[];
-    final profile = profiles.isEmpty ? null : profiles[_profileIndex.clamp(0, profiles.length - 1)];
 
     return Scaffold(
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          children: [
-            ScreenHeader(
-              title: server.displayName,
-              subtitle: maskAddress(server.host, reveal: store.revealAddresses),
-              trailing: _menu(s, server),
-            ),
-            const SizedBox(height: 16),
-            if (summary == null)
-              InfoBanner(text: s.notInstalledYet, icon: Icons.info_outline, tone: Tone.warning)
-            else ...[
-              _StatusCard(server: server, summary: summary),
-              const SizedBox(height: 18),
-              if (profile != null) ...[
-                SectionLabel(s.configForDevice),
-                const SizedBox(height: 8),
-                SegmentedPicker<int>(
-                  values: List.generate(profiles.length, (i) => i),
-                  selected: profiles.indexOf(profile),
-                  labelOf: (i) => profiles[i].name,
-                  onChanged: (i) => setState(() => _profileIndex = i),
-                ),
-                const SizedBox(height: 16),
-                SectionLabel(s.configFormat),
-                const SizedBox(height: 8),
-                SegmentedPicker<ConfigFormat>(
-                  values: ConfigFormat.values,
-                  selected: _format,
-                  labelOf: (f) => switch (f) {
-                    ConfigFormat.smart => s.formatSmart,
-                    ConfigFormat.full => s.formatFull,
-                    ConfigFormat.link => s.formatLink,
-                  },
-                  onChanged: (f) => setState(() => _format = f),
-                ),
-                const SizedBox(height: 10),
-                Text(switch (_format) {
-                  ConfigFormat.smart => s.formatSmartHint,
-                  ConfigFormat.full => s.formatFullHint,
-                  ConfigFormat.link => s.formatLinkHint,
-                }, style: TextStyles.caption),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: () => _copy(configText(profile, _format), s.copied),
-                  icon: const Icon(Icons.copy_rounded),
-                  label: Text(s.copyFor(profile.name)),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  _format == ConfigFormat.link ? s.pasteHintLink : s.pasteHintJson,
-                  textAlign: TextAlign.center,
-                  style: TextStyles.caption,
-                ),
-                const SizedBox(height: 14),
+        child: RefreshIndicator(
+          onRefresh: _refresh,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            children: [
+              ScreenHeader(
+                title: server.displayName,
+                subtitle: maskAddress(server.host, reveal: store.revealAddresses),
+                trailing: _menu(s, server),
+              ),
+              const SizedBox(height: 16),
+              if (summary == null)
+                InfoBanner(text: s.notInstalledYet, icon: Icons.info_outline, tone: Tone.warning)
+              else ...[
+                _StatusCard(summary: summary),
+                const SizedBox(height: 20),
                 Row(
                   children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => _showQr(profile),
-                        icon: const Icon(Icons.qr_code_2),
-                        label: Text(s.qrCode),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: profile.hysteriaLink.isEmpty
-                            ? () => showMessage(context, s.noBackup)
-                            : () => _copy(profile.hysteriaLink, s.backupCopied),
-                        icon: const Icon(Icons.bolt_outlined),
-                        label: Text(s.backupLink),
-                      ),
+                    Expanded(child: SectionLabel(s.clients)),
+                    if (_refreshing)
+                      const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                    TextButton.icon(
+                      onPressed: () => _addClient(server),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: Text(s.addClient),
                     ),
                   ],
                 ),
-              ],
-            ],
-            const SizedBox(height: 18),
-            KCard(
-              padding: EdgeInsets.zero,
-              child: Material(
-                type: MaterialType.transparency,
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-                  leading: Icon(
-                    Icons.shield_outlined,
-                    color: server.securityScore == null
-                        ? Palette.accentSoft
-                        : toneForScore(server.securityScore!).foreground,
+                const SizedBox(height: 4),
+                if (summary.clients.isEmpty)
+                  Text(s.noClients, style: TextStyles.caption)
+                else
+                  RowGroup(
+                    children: [
+                      for (final client in summary.clients)
+                        SettingRow(
+                          title: client.name,
+                          subtitle: validityText(context, client),
+                          trailing: Icon(
+                            client.active ? Icons.chevron_right : Icons.block,
+                            color: client.active ? Palette.textMuted : Palette.danger,
+                          ),
+                          onTap: () => _openClient(server, client),
+                        ),
+                    ],
                   ),
-                  title: Text(s.checkSecurity, style: TextStyles.cardTitle),
-                  subtitle: server.securityScore == null
-                      ? null
-                      : Text(s.securityScore(server.securityScore!), style: TextStyles.caption),
-                  trailing: const Icon(Icons.chevron_right, color: Palette.textMuted),
-                  onTap: () => openScreen(context, SecurityScreen(serverId: server.id)),
+              ],
+              const SizedBox(height: 18),
+              KCard(
+                padding: EdgeInsets.zero,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                    leading: Icon(
+                      Icons.shield_outlined,
+                      color: server.securityScore == null
+                          ? Palette.accentSoft
+                          : toneForScore(server.securityScore!).foreground,
+                    ),
+                    title: Text(s.checkSecurity, style: TextStyles.cardTitle),
+                    subtitle: server.securityScore == null
+                        ? null
+                        : Text(s.securityScore(server.securityScore!), style: TextStyles.caption),
+                    trailing: const Icon(Icons.chevron_right, color: Palette.textMuted),
+                    onTap: () => openScreen(context, SecurityScreen(serverId: server.id)),
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -156,10 +152,12 @@ class _ServerScreenState extends State<ServerScreen> {
     icon: const Icon(Icons.more_vert, color: Palette.textSecondary),
     color: Palette.surfaceMuted,
     onSelected: (action) => switch (action) {
+      _MenuAction.addDevice => _addDevice(server),
       _MenuAction.reinstall => openScreen(context, InstallOptionsScreen(serverId: server.id)),
       _MenuAction.delete => _confirmDelete(s, server),
     },
     itemBuilder: (_) => [
+      PopupMenuItem(value: _MenuAction.addDevice, child: Text(s.addDevice)),
       PopupMenuItem(value: _MenuAction.reinstall, child: Text(s.reinstall)),
       PopupMenuItem(
         value: _MenuAction.delete,
@@ -168,26 +166,55 @@ class _ServerScreenState extends State<ServerScreen> {
     ],
   );
 
-  Future<void> _copy(String text, String message) async {
-    await copySensitive(text);
-    if (mounted) showMessage(context, message);
+  Future<void> _addClient(Server server) async {
+    final store = StoreScope.read(context);
+    final client = await showModalBottomSheet<ClientProfile>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => AddClientSheet(onCreate: (name, expires) => widget.clients.add(server, name, expires: expires)),
+    );
+    if (client == null || !mounted) return;
+    final current = store.byId(server.id) ?? server;
+    final summary = current.summary;
+    if (summary != null) {
+      await store.put(current.copyWith(summary: summary.copyWith(clients: [...summary.clients, client])));
+    }
+    if (mounted) _openClient(server, client);
   }
 
-  void _showQr(ClientProfile profile) {
+  void _openClient(Server server, ClientProfile client) {
+    final store = StoreScope.read(context);
     unawaited(
-      showDialog<void>(
+      showModalBottomSheet<void>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: Text(profile.name, style: TextStyles.title),
-          content: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
-            child: QrView(data: profile.vlessLink),
-          ),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(AppStrings.of(context).close))],
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => ClientSheet(
+          client: client,
+          onRevoke: () async {
+            await widget.clients.revoke(server, client.id);
+            final current = store.byId(server.id) ?? server;
+            final summary = current.summary;
+            if (summary != null) {
+              await store.put(
+                current.copyWith(
+                  summary: summary.copyWith(clients: summary.clients.where((c) => c.id != client.id).toList()),
+                ),
+              );
+            }
+          },
         ),
       ),
     );
+  }
+
+  Future<void> _addDevice(Server server) async {
+    final added = await showDialog<bool>(
+      context: context,
+      builder: (_) => AddDeviceDialog(onAuthorize: (code) => widget.access.authorizeDevice(server, code)),
+    );
+    if (added == true && mounted) showMessage(context, AppStrings.of(context).deviceAdded);
   }
 
   Future<void> _confirmDelete(AppStrings s, Server server) async {
@@ -214,9 +241,8 @@ class _ServerScreenState extends State<ServerScreen> {
 }
 
 class _StatusCard extends StatelessWidget {
-  const _StatusCard({required this.server, required this.summary});
+  const _StatusCard({required this.summary});
 
-  final Server server;
   final ServerSummary summary;
 
   @override

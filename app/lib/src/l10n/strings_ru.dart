@@ -200,17 +200,6 @@ class RuStrings extends AppStrings {
   @override
   String get camouflageDialogNote => 'Оставьте пустым для автоподбора. Сайт должен поддерживать TLS 1.3 и HTTP/2.';
   @override
-  String get sectionProfiles => 'Профили доступа';
-  @override
-  String get profilesNote =>
-      'Отдельный конфиг со своим ключом на каждое устройство. Потеряли телефон — отключаете только его профиль, остальные продолжают работать.';
-  @override
-  String get addProfile => 'Добавить';
-  @override
-  String get profileNameLabel => 'Имя профиля';
-  @override
-  String get profileNameInvalid => 'Только латиница, цифры, _ и -';
-  @override
   String get sectionProtocols => 'Протоколы';
   @override
   String get protocolMain => 'VLESS + XHTTP + REALITY';
@@ -332,7 +321,75 @@ class RuStrings extends AppStrings {
   };
 
   @override
-  String get configForDevice => 'Конфиг для устройства';
+  String get clients => 'Конфиги';
+  @override
+  String get addClient => 'Добавить конфиг';
+  @override
+  String get noClients => 'Конфигов нет. Добавьте конфиг, чтобы подключить устройство.';
+  @override
+  String get clientNameLabel => 'Название';
+  @override
+  String get clientNameHint => 'Например, телефон мамы';
+  @override
+  String get clientNameInvalid => 'От 1 до 40 символов';
+  @override
+  String get validity => 'Срок действия';
+  @override
+  String get validityNever => 'Бессрочно';
+  @override
+  String get validityDay => '1 день';
+  @override
+  String get validity3Days => '3 дня';
+  @override
+  String get validity30Days => '30 дней';
+  @override
+  String get validityCustom => 'Своя дата';
+  @override
+  String get create => 'Создать';
+  @override
+  String get expired => 'Истёк';
+  @override
+  String get pasteHint => 'Импортируйте в любое приложение с поддержкой Xray: из буфера обмена или по QR-коду.';
+  @override
+  String get revoke => 'Отозвать';
+  @override
+  String get revoked => 'Конфиг отозван';
+  @override
+  String get errNameTaken => 'Конфиг с таким названием уже есть.';
+  @override
+  String get errServerBusy => 'Сервер занят другим изменением. Попробуйте через минуту.';
+  @override
+  String get addDevice => 'Добавить устройство';
+  @override
+  String get addDeviceNote =>
+      'Вставьте код доступа, который показал Kitsune на другом телефоне. Тот телефон сможет управлять этим сервером.';
+  @override
+  String get accessCode => 'Код доступа';
+  @override
+  String get accessCodeInvalid => 'Это не код доступа Kitsune.';
+  @override
+  String get deviceAdded => 'Устройство добавлено. Нажмите «Подключиться» на другом телефоне.';
+  @override
+  String get serverAdopted => 'Сервер уже настроен, поэтому добавлен без установки.';
+  @override
+  String get methodOtherPhone => 'Другой телефон';
+  @override
+  String get otherPhoneNote =>
+      'Kitsune создаст ключ для этого телефона. На телефоне, который уже управляет сервером, откройте сервер, нажмите ⋮ → «Добавить устройство» и вставьте код.';
+  @override
+  String get getAccessCode => 'Получить код доступа';
+  @override
+  String get accessCodeReady => 'Код доступа этого телефона';
+  @override
+  String get share => 'Поделиться';
+  @override
+  String get connect => 'Подключиться';
+  @override
+  String get firstClientName => 'Основной';
+  @override
+  String validUntil(String date) => 'До $date';
+  @override
+  String revokeConfirm(String name) => '«$name» сразу потеряет доступ. Отменить это нельзя.';
   @override
   String get configFormat => 'Формат конфига';
   @override
@@ -347,13 +404,7 @@ class RuStrings extends AppStrings {
   @override
   String get formatFullHint => 'Весь трафик и DNS через VPN, включая российские сайты.';
   @override
-  String get formatLinkHint => 'Короткая ссылка vless://. DNS настраивается в самом v2rayNG.';
-  @override
-  String get pasteHintJson => 'В v2rayNG: «+» → «Импорт пользовательского конфига из буфера»';
-  @override
-  String get pasteHintLink => 'В v2rayNG: «+» → «Импорт из буфера обмена»';
-  @override
-  String copyFor(String device) => 'Для «$device» · вставьте в v2rayNG';
+  String get formatLinkHint => 'Ссылка vless://. Подходит почти любому клиенту; DNS настраивается в самом клиенте.';
   @override
   String get qrCode => 'QR';
   @override

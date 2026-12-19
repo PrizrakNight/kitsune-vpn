@@ -4,6 +4,7 @@ import 'package:kitsune/src/l10n/app_strings.dart';
 import 'package:kitsune/src/models/install_options.dart';
 import 'package:kitsune/src/models/security.dart';
 import 'package:kitsune/src/models/server.dart';
+import 'package:kitsune/src/services/client_manager.dart';
 import 'package:kitsune/src/services/security_auditor.dart';
 import 'package:kitsune/src/services/server_access.dart';
 import 'package:kitsune/src/services/server_repository.dart';
@@ -37,6 +38,24 @@ class _OfflineAccess extends ServerAccess {
 
   @override
   Future<SshConnection> connect(Server server) async => throw const SshException(SshFailure.unreachable);
+}
+
+class _FakeClients extends ClientManager {
+  const _FakeClients();
+
+  @override
+  Future<ServerSummary> list(Server server) async => _summary;
+
+  @override
+  Future<ClientProfile> add(Server server, String name, {DateTime? expires}) async =>
+      _summary.clients.first.copyWithName(name);
+
+  @override
+  Future<void> revoke(Server server, String id) async {}
+}
+
+extension on ClientProfile {
+  ClientProfile copyWithName(String name) => ClientProfile.fromJson({...toJson(), 'id': 'new', 'name': name});
 }
 
 class _FakeAuditor extends SecurityAuditor {
@@ -108,9 +127,13 @@ final _summary = ServerSummary.fromJson({
   'adblock': true,
   'hysteria': true,
   'clients': [
-    for (final name in ['phone', 'pc', 'tablet-for-the-kids'])
+    for (final (i, name) in ['phone', "Mom's tablet with a rather long name", 'tablet-for-the-kids'].indexed)
       {
+        'id': 'c$i',
         'name': name,
+        'created': 1797700000,
+        'expires': i == 1 ? 1797800000 : 0,
+        'active': i != 2,
         'vless': 'vless://00000000-0000-0000-0000-000000000000@203.0.113.10:443?security=reality#Kitsune',
         'hysteria2': 'hysteria2://$name:secret@203.0.113.10:443/?sni=example.com',
         'subscription_url': '',
@@ -194,6 +217,16 @@ void main() {
         await tester.tap(find.text(s.checkAndContinue));
         await tester.pump();
         expect(find.text(s.fieldRequired), findsWidgets);
+
+        await tester.tap(find.text(s.methodOtherPhone));
+        await tester.pump();
+        await tester.enterText(find.byType(TextFormField).first, '203.0.113.7');
+        await tester.tap(find.text(s.getAccessCode));
+        await tester.pump();
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -800));
+        await tester.pump();
+        expect(find.textContaining('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5'), findsOneWidget);
+        expect(find.text(s.connect), findsOneWidget);
       });
 
       testWidgets('install options', (tester) async {
@@ -219,22 +252,48 @@ void main() {
         expect(find.text(s.retry), findsOneWidget);
       });
 
-      testWidgets('ready server with every format', (tester) async {
+      testWidgets('ready server: configs, formats, new config and device', (tester) async {
         await _pump(
           tester,
-          const ServerScreen(serverId: '1'),
+          const ServerScreen(serverId: '1', clients: _FakeClients()),
           locale: locale,
           servers: _servers,
         );
+        await tester.pump();
         final s = AppStrings.of(tester.element(find.byType(ServerScreen)));
+        expect(find.text(s.expired), findsOneWidget);
+
+        await tester.tap(find.text('phone'));
+        await tester.pumpAndSettle();
         for (final label in [s.formatFull, s.formatLink, s.formatSmart]) {
           await tester.tap(find.text(label));
           await tester.pump();
         }
-        await tester.tap(find.text('tablet-for-the-kids'));
+        await tester.tap(find.text(s.copyConfig));
         await tester.pump();
-        await tester.drag(find.byType(Scrollable).first, const Offset(0, -1500));
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text(s.addClient));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, 'Guest');
+        await tester.tap(find.text(s.validity3Days));
         await tester.pump();
+        await tester.tap(find.text(s.create));
+        await tester.pumpAndSettle();
+        expect(find.text('Guest'), findsWidgets);
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byIcon(Icons.more_vert));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(s.addDevice));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, 'not a key');
+        await tester.tap(find.widgetWithText(TextButton, s.addDevice));
+        await tester.pump();
+        expect(find.text(s.accessCodeInvalid), findsOneWidget);
+        await tester.pump(const Duration(seconds: 5));
       });
 
       testWidgets('security audit, fix wizard and result', (tester) async {

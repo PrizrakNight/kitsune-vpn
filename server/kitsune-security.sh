@@ -50,7 +50,8 @@ nginx_active() { systemctl is-active --quiet nginx 2>/dev/null; }
 reload_ssh() { systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || service ssh reload 2>/dev/null || true; }
 
 # Foreign keys: authorized_keys entries not created by Kitsune and not trusted by the app
-SECRET_FILES=(/usr/local/etc/xray/config.json /etc/hysteria/config.yaml /etc/hysteria/key.pem /etc/kitsune/state.env)
+SECRET_FILES=(/usr/local/etc/xray/config.json /etc/hysteria/config.yaml /etc/hysteria/key.pem /etc/kitsune/state.env
+              /etc/kitsune/clients.json /etc/kitsune/server.env)
 # Secret files that other local users can read.
 readable_secrets() {
   local f; for f in "${SECRET_FILES[@]}"; do

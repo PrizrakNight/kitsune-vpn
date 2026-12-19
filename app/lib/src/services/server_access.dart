@@ -67,6 +67,24 @@ class ServerAccess {
     }
   }
 
+  /// Lets another device sign in to [server] with the public key in [authorizedKeysLine].
+  Future<void> authorizeDevice(Server server, String authorizedKeysLine) async {
+    final line = authorizedKeysLine.trim();
+    if (!isPublicKeyLine(line)) throw const SshException(SshFailure.keyInvalid);
+    final connection = await connect(server);
+    try {
+      final script = await RemoteScripts.load(RemoteScripts.authorizeKey);
+      final result = await connection.run('sh -s -- ${shellQuote(line)}', stdin: script);
+      if (!result.ok) throw SshException(SshFailure.keyRejected, result.stderr);
+    } finally {
+      connection.close();
+    }
+  }
+
+  /// Whether [line] looks like an `authorized_keys` entry for an Ed25519 key.
+  static bool isPublicKeyLine(String line) =>
+      RegExp(r'^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5[A-Za-z0-9+/]{40,}={0,2}( [^\n\r]{0,80})?$').hasMatch(line.trim());
+
   /// Registers a server reachable with an existing private key.
   Future<Server> addWithKey({
     required String host,

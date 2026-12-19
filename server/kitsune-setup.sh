@@ -16,7 +16,7 @@ WORKDIR="$(cd -P "$(dirname "$PARAMS")" && pwd)"
 # shellcheck disable=SC1090
 source "$PARAMS"
 
-: "${DOMAIN:=}" "${EMAIL:=}" "${REALITY_SNI:=auto}" "${CLIENTS:=phone,pc}"
+: "${DOMAIN:=}" "${EMAIL:=}" "${REALITY_SNI:=auto}" "${CLIENTS:=}" "${DEFAULT_CLIENT:=main}"
 : "${SSH_PORT:=22}" "${XRAY_PORT:=443}" "${HY_PORT:=443}" "${ENABLE_HY:=1}" "${HY_OBFS:=0}"
 : "${ENABLE_FW:=1}" "${DISABLE_PASSWORD:=0}" "${REGENERATE:=0}" "${TEST_SITES:=}" "${ADBLOCK:=0}"
 : "${EVENTS:=0}" "${SKIP:=}" "${AUTO:=0}"
@@ -24,6 +24,9 @@ IFS=',' read -r -a CLIENT_LIST <<<"$CLIENTS"
 IFS=',' read -r -a TEST_LIST <<<"$TEST_SITES"
 
 STATE_DIR=/etc/kitsune
+REGISTRY="$STATE_DIR/clients.json"
+SERVER_ENV="$STATE_DIR/server.env"
+CLIENTS_SH="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/kitsune-clients.sh"
 LEGACY_STATE=/etc/protectedvpn/state.env
 STATE="$STATE_DIR/state.env"
 LOG=/var/log/kitsune-setup.log
@@ -56,7 +59,7 @@ ev() { [[ "$EVENTS" == 1 ]] && printf '@@KITSUNE %s\n' "$1"; return 0; }
 mkdir -p "$STATE_DIR"; chmod 700 "$STATE_DIR"; touch "$LOG"; chmod 600 "$LOG"
 # Reuse keys written by the previous installer so existing client links stay valid.
 [[ ! -f "$STATE" && -f "$LEGACY_STATE" ]] && cp -p "$LEGACY_STATE" "$STATE"
-[[ "$REGENERATE" == 1 ]] && rm -f "$STATE"
+[[ "$REGENERATE" == 1 ]] && rm -f "$STATE" "$REGISTRY" "$SERVER_ENV"
 
 # ============================================================ helpers
 declare -gA UUIDS=() HY_PASS=()
@@ -184,6 +187,7 @@ run_step() { # $1 = title, $2 = function, $3 = 1 if the step may be skipped
 
 # ============================================================ steps
 step_preflight() {
+  [[ -r "$CLIENTS_SH" ]] || fail clients_script_missing "kitsune-clients.sh must be next to kitsune-setup.sh."
   [[ -r /etc/os-release ]] || fail os_unknown "Cannot detect the operating system."
   . /etc/os-release
   case "${ID:-}" in debian|ubuntu) ;; *) fail os_unsupported "Debian or Ubuntu is required, found: ${PRETTY_NAME:-?}" os="${PRETTY_NAME:-?}" ;; esac
@@ -258,12 +262,7 @@ step_secrets() {
   : "${XHTTP_PATH:=/$(openssl rand -hex 6)}"
   : "${SUB_TOKEN:=$(openssl rand -hex 12)}"
   : "${HY_OBFS_PASS:=$(openssl rand -hex 16)}"
-  local n
-  for n in "${CLIENT_LIST[@]}"; do
-    [[ -n "${UUIDS[$n]:-}" ]] || UUIDS[$n]="$($XRAY_BIN uuid)"
-    [[ -n "${HY_PASS[$n]:-}" ]] || HY_PASS[$n]="$(openssl rand -hex 16)"
-  done
-  note clients "Client profiles: ${CLIENT_LIST[*]}" names="${CLIENT_LIST[*]}"
+  seed_registry
 
   if [[ -n "$DOMAIN" ]]; then
     SNI="$DOMAIN"; TARGET="127.0.0.1:$NGINX_LOCAL_PORT"
@@ -291,6 +290,31 @@ step_secrets() {
   fi
   save_state
 }
+
+# Creates the client registry on the first install. Clients from an older install keep their
+# credentials, so their existing links stay valid. Later installs never touch the registry.
+seed_registry() {
+  if [[ -f "$REGISTRY" ]]; then
+    note clients_kept "Keeping existing clients: $(jq -r '[.clients[].name] | join(", ")' "$REGISTRY")" \
+      names="$(jq -r '[.clients[].name] | join(", ")' "$REGISTRY")"
+    return
+  fi
+  local entries=() n now; now="$(date +%s)"
+  entry() { jq -cn --arg id "$1" --arg n "$2" --arg u "$3" --arg p "$4" --argjson cr "$now" \
+    '{id:$id, name:$n, uuid:$u, hy_pass:$p, created:$cr, expires:0}'; }
+  if (( ${#UUIDS[@]} )); then
+    for n in "${!UUIDS[@]}"; do entries+=("$(entry "$n" "$n" "${UUIDS[$n]}" "${HY_PASS[$n]:-$(openssl rand -hex 16)}")"); done
+  elif (( ${#CLIENT_LIST[@]} )); then
+    for n in "${CLIENT_LIST[@]}"; do entries+=("$(entry "$n" "$n" "$($XRAY_BIN uuid)" "$(openssl rand -hex 16)")"); done
+  else
+    entries+=("$(entry "c$(openssl rand -hex 4)" "$DEFAULT_CLIENT" "$($XRAY_BIN uuid)" "$(openssl rand -hex 16)")")
+  fi
+  printf '%s\n' "${entries[@]}" | jq -s '{version: 1, clients: .}' | (umask 077; cat >"$REGISTRY")
+  note clients "Clients: $(jq -r '[.clients[].name] | join(", ")' "$REGISTRY")" names="$(jq -r '[.clients[].name] | join(", ")' "$REGISTRY")"
+}
+
+# Clients that currently have access, as a JSON array.
+active_clients() { jq -c --argjson now "$(date +%s)" '[.clients[] | select(.expires == 0 or .expires > $now)]' "$REGISTRY"; }
 
 step_site() {
   mkdir -p "$WEBROOT/.well-known/acme-challenge"
@@ -354,7 +378,7 @@ EOF
 
 step_xray_config() {
   local clients
-  clients="$(for n in "${CLIENT_LIST[@]}"; do jq -n --arg id "${UUIDS[$n]}" --arg e "$n" '{id:$id,email:$e}'; done | jq -s .)"
+  clients="$(active_clients | jq -c '[.[] | {id: .uuid, email: .id}]')"
   jq -n --argjson clients "$clients" --argjson port "$XRAY_PORT" \
     --arg path "$XHTTP_PATH" --arg target "$TARGET" --arg sni "$SNI" --arg pk "$PRIVATE_KEY" --arg sid "$SHORT_ID" \
     --argjson adblock "$([[ "$ADBLOCK" == 1 ]] && echo true || echo false)" '
@@ -445,7 +469,7 @@ EOF
     echo "listen: :$HY_PORT"
     echo "tls:"; echo "  cert: /etc/hysteria/cert.pem"; echo "  key: /etc/hysteria/key.pem"
     echo "auth:"; echo "  type: userpass"; echo "  userpass:"
-    for n in "${CLIENT_LIST[@]}"; do echo "    $n: ${HY_PASS[$n]}"; done
+    active_clients | jq -r '.[] | select(.hy_pass != "") | "    \(.id): \(.hy_pass)"'
     if [[ "$HY_OBFS" == 1 ]]; then
       echo "obfs:"; echo "  type: salamander"; echo "  salamander:"; echo "    password: $HY_OBFS_PASS"
     fi
@@ -503,98 +527,36 @@ step_hardening() {
 }
 
 step_links() {
-  local OUT="$WORKDIR/out" tag="${DOMAIN:-$SERVER_IP}" summary="[]" n vless hy links sub
+  local OUT="$WORKDIR/out" listing n c
+  write_server_env
+  bash "$CLIENTS_SH" sync >/dev/null || fail clients_failed "Client access could not be updated."
+  listing="$(bash "$CLIENTS_SH" list)"
+  jq -e '.ok' <<<"$listing" >/dev/null || fail clients_failed "Client configs could not be generated: $(jq -r '.error // empty' <<<"$listing")"
   rm -rf "$OUT"; mkdir -p "$OUT"; chmod 700 "$OUT"
-  [[ -n "$DOMAIN" ]] && mkdir -p "$WEBROOT/s/$SUB_TOKEN"
-  for n in "${CLIENT_LIST[@]}"; do
-    vless="vless://${UUIDS[$n]}@${SERVER_IP}:${XRAY_PORT}?encryption=none&security=reality&sni=$(uri "$SNI")&fp=chrome&pbk=${PUBLIC_KEY}&sid=${SHORT_ID}&type=xhttp&path=$(uri "$XHTTP_PATH")&mode=auto#$(uri "Kitsune | $n | $tag")"
-    links="$vless"; hy=""
-    qrencode -s 8 -m 2 -o "$OUT/qr-$n-xhttp.png" "$vless"
-    if [[ "$ENABLE_HY" == 1 ]]; then
-      hy="hysteria2://$(uri "$n"):${HY_PASS[$n]}@${SERVER_IP}:${HY_PORT}/?sni=$(uri "$HY_SNI")&insecure=${HY_INSECURE}"
-      [[ -n "${HY_PIN:-}" ]] && hy+="&pinSHA256=${HY_PIN}"
-      [[ "$HY_OBFS" == 1 ]] && hy+="&obfs=salamander&obfs-password=${HY_OBFS_PASS}"
-      hy+="#$(uri "Kitsune backup | $n | $tag")"
-      links+=$'\n'"$hy"
-      qrencode -s 8 -m 2 -o "$OUT/qr-$n-hy2.png" "$hy"
-    fi
-    make_client_json "$n" smart >"$OUT/v2rayng-$n-smart.json"
-    make_client_json "$n" full  >"$OUT/v2rayng-$n-full.json"
-    "$XRAY_BIN" run -test -c "$OUT/v2rayng-$n-smart.json" >/dev/null || fail client_config_rejected "Xray rejected the generated client config."
-    printf '%s\n' "$links" >"$OUT/links-$n.txt"
-    printf '%s\n' "$links" | base64 -w0 >"$OUT/subscription-$n.txt"
-    sub=""
-    if [[ -n "$DOMAIN" ]]; then
-      cp "$OUT/subscription-$n.txt" "$WEBROOT/s/$SUB_TOKEN/$n"; sub="https://$DOMAIN/s/$SUB_TOKEN/$n"
-    fi
-    summary="$(jq --arg n "$n" --arg v "$vless" --arg h "$hy" --arg s "$sub" \
-      --slurpfile sj "$OUT/v2rayng-$n-smart.json" --slurpfile fj "$OUT/v2rayng-$n-full.json" \
-      '. + [{name:$n,vless:$v,hysteria2:$h,subscription_url:$s,smart_json:$sj[0],full_json:$fj[0]}]' <<<"$summary")"
-  done
-  [[ -n "$DOMAIN" ]] && chmod -R a+rX "$WEBROOT/s"
-  jq -n --arg ip "$SERVER_IP" --arg d "$DOMAIN" --arg sni "$SNI" --argjson c "$summary" \
-        --argjson adblock "$([[ "$ADBLOCK" == 1 ]] && echo true || echo false)" \
-        --argjson hy "$([[ "$ENABLE_HY" == 1 ]] && echo true || echo false)" \
-     '{server_ip:$ip, domain:$d, reality_sni:$sni, adblock:$adblock, hysteria:$hy, clients:$c, verify:[]}' >"$OUT/summary.json"
-  rm -rf "$STATE_DIR/client"; cp -R "$OUT" "$STATE_DIR/client"; chmod -R go-rwx "$STATE_DIR/client"
+  while IFS= read -r c; do
+    n="$(jq -r .id <<<"$c")"
+    jq '.smart_json' <<<"$c" >"$OUT/xray-$n-smart.json"
+    jq '.full_json' <<<"$c" >"$OUT/xray-$n-full.json"
+    "$XRAY_BIN" run -test -c "$OUT/xray-$n-smart.json" >/dev/null || fail client_config_rejected "Xray rejected the generated client config."
+    jq -r '[.vless, .hysteria2] | map(select(. != "")) | join("\n")' <<<"$c" >"$OUT/links-$n.txt"
+    qrencode -s 8 -m 2 -o "$OUT/qr-$n.png" "$(jq -r .vless <<<"$c")"
+  done < <(jq -c '.clients[] | select(.active)' <<<"$listing")
+  jq '.server + {clients: .clients, verify: []}' <<<"$listing" >"$OUT/summary.json"
   chown -R --reference="$WORKDIR" "$OUT"
-  note links_ready "Links, subscriptions, QR codes and v2rayNG configs created for: ${CLIENT_LIST[*]}" names="${CLIENT_LIST[*]}"
+  note links_ready "Client configs created for: $(jq -r '[.clients[].name] | join(", ")' <<<"$listing")" \
+    names="$(jq -r '[.clients[].name] | join(", ")' <<<"$listing")"
 }
 
-# Full Xray client config for v2rayNG ("Import custom config").
-# DNS queries of the phone are captured (dns-out) and resolved over DoH *inside* the tunnel,
-# so the ISP can neither see nor spoof them (fixes DNS_PROBE_FINISHED_NXDOMAIN).
-# smart: Russian sites go direct (banks, public services); full: everything through the VPN.
-make_client_json() {
-  local n="$1" mode="$2" tag="${DOMAIN:-$SERVER_IP}"
-  jq -n --arg remarks "Kitsune $mode | $n | $tag" --arg mode "$mode" \
-    --argjson adblock "$([[ "$ADBLOCK" == 1 ]] && echo true || echo false)" \
-    --arg ip "$SERVER_IP" --argjson port "$XRAY_PORT" --arg id "${UUIDS[$n]}" --arg sni "$SNI" \
-    --arg pbk "$PUBLIC_KEY" --arg sid "$SHORT_ID" --arg path "$XHTTP_PATH" '
-  def ru_domains: ["domain:ru", "domain:su", "domain:xn--p1ai", "domain:xn--d1acj3b", "domain:yandex.net", "domain:vk.com", "domain:userapi.com"];
-  {
-    remarks: $remarks,
-    log: { loglevel: "warning" },
-    dns: {
-      servers: (
-        [ { address: "https://1.1.1.1/dns-query", skipFallback: false },
-          { address: "https://8.8.8.8/dns-query", skipFallback: false } ]
-        + (if $mode == "smart" then [ { address: "77.88.8.8", port: 53, domains: ru_domains, skipFallback: true } ] else [] end)
-      ),
-      queryStrategy: "UseIPv4"
-    },
-    inbounds: [
-      { tag: "socks", listen: "127.0.0.1", port: 10808, protocol: "socks",
-        settings: { auth: "noauth", udp: true },
-        sniffing: { enabled: true, destOverride: ["http","tls","quic"], routeOnly: false } },
-      { tag: "http", listen: "127.0.0.1", port: 10809, protocol: "http", settings: {} }
-    ],
-    outbounds: [
-      { tag: "proxy", protocol: "vless",
-        settings: { vnext: [ { address: $ip, port: $port, users: [ { id: $id, encryption: "none", flow: "" } ] } ] },
-        streamSettings: { network: "xhttp", xhttpSettings: { path: $path, mode: "auto" },
-          security: "reality",
-          realitySettings: { serverName: $sni, fingerprint: "chrome", publicKey: $pbk, password: $pbk, shortId: $sid, spiderX: "/" } } },
-      { tag: "direct", protocol: "freedom", streamSettings: { sockopt: { domainStrategy: "UseIPv4" } } },
-      { tag: "block", protocol: "blackhole" },
-      { tag: "dns-out", protocol: "dns" }
-    ],
-    routing: {
-      domainStrategy: "IPIfNonMatch",
-      rules: (
-        [ { type: "field", inboundTag: ["socks","http"], port: "53", outboundTag: "dns-out" },
-          { type: "field", ip: ["1.1.1.1","8.8.8.8"], outboundTag: "proxy" } ]
-        + (if $adblock then [ { type: "field", domain: ["geosite:category-ads-all"], outboundTag: "block" } ] else [] end)
-        + [ { type: "field", ip: ["geoip:private"], outboundTag: "direct" } ]
-        + (if $mode == "smart" then
-            [ { type: "field", ip: ["77.88.8.8"], outboundTag: "direct" },
-              { type: "field", domain: ru_domains, outboundTag: "direct" },
-              { type: "field", ip: ["geoip:ru"], outboundTag: "direct" } ]
-          else [] end)
-        + [ { type: "field", network: "tcp,udp", outboundTag: "proxy" } ]
-      )
-    }
-  }'
+# Settings kitsune-clients.sh needs to build client configs.
+write_server_env() {
+  local kv
+  for kv in "SERVER_IP=$SERVER_IP" "DOMAIN=$DOMAIN" "SNI=$SNI" "XRAY_PORT=$XRAY_PORT" "PUBLIC_KEY=$PUBLIC_KEY" \
+            "SHORT_ID=$SHORT_ID" "XHTTP_PATH=$XHTTP_PATH" "ENABLE_HY=$ENABLE_HY" "HY_PORT=$HY_PORT" \
+            "HY_SNI=${HY_SNI:-}" "HY_INSECURE=${HY_INSECURE:-1}" "HY_PIN=${HY_PIN:-}" "HY_OBFS=$HY_OBFS" \
+            "HY_OBFS_PASS=${HY_OBFS_PASS:-}" "ADBLOCK=$ADBLOCK" "SUB_TOKEN=${SUB_TOKEN:-}"; do
+    printf '%s=%q\n' "${kv%%=*}" "${kv#*=}"
+  done | (umask 077; cat >"$SERVER_ENV.tmp")
+  mv "$SERVER_ENV.tmp" "$SERVER_ENV"
 }
 
 # DoH lookup via Cloudflare (to compare with the hosting provider's resolver)
@@ -611,7 +573,10 @@ add_verify() {
 }
 
 step_verify() {
-  local bad=0 n0="${CLIENT_LIST[0]}" code pid cfg
+  local bad=0 code pid cfg first uuid0 id0 pass0
+  first="$(active_clients | jq -c '.[0] // empty')"
+  [[ -n "$first" ]] || { add_verify warn no_clients "No active clients, so the tunnels were not tested"; return 0; }
+  uuid0="$(jq -r .uuid <<<"$first")"; id0="$(jq -r .id <<<"$first")"; pass0="$(jq -r .hy_pass <<<"$first")"
   jq '.verify = []' "$WORKDIR/out/summary.json" >"$WORKDIR/out/summary.tmp" && mv "$WORKDIR/out/summary.tmp" "$WORKDIR/out/summary.json"
 
   if systemctl is-active --quiet xray; then add_verify ok svc_xray "Xray service is running"
@@ -619,7 +584,7 @@ step_verify() {
 
   # 1) Real VLESS + XHTTP + REALITY tunnel through a temporary Xray client on the server
   cfg="$(mktemp --suffix=.json)"
-  jq -n --arg ip "$SERVER_IP" --argjson port "$XRAY_PORT" --arg id "${UUIDS[$n0]}" --arg sni "$SNI" \
+  jq -n --arg ip "$SERVER_IP" --argjson port "$XRAY_PORT" --arg id "$uuid0" --arg sni "$SNI" \
         --arg pbk "$PUBLIC_KEY" --arg sid "$SHORT_ID" --arg path "$XHTTP_PATH" '
   { log:{loglevel:"warning"},
     inbounds:[{listen:"127.0.0.1",port:10808,protocol:"socks",settings:{udp:false}}],
@@ -666,7 +631,7 @@ step_verify() {
     if systemctl is-active --quiet hysteria-server; then
       cfg="$(mktemp --suffix=.yaml)"
       {
-        echo "server: $SERVER_IP:$HY_PORT"; echo "auth: $n0:${HY_PASS[$n0]}"
+        echo "server: $SERVER_IP:$HY_PORT"; echo "auth: $id0:$pass0"
         echo "tls:"; echo "  sni: $HY_SNI"; echo "  insecure: $([[ "$HY_INSECURE" == 1 ]] && echo true || echo false)"
         [[ "$HY_OBFS" == 1 ]] && { echo "obfs:"; echo "  type: salamander"; echo "  salamander:"; echo "    password: $HY_OBFS_PASS"; }
         echo "socks5:"; echo "  listen: 127.0.0.1:10809"

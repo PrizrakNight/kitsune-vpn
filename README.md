@@ -11,7 +11,7 @@
 ---
 
 Kitsune connects to a fresh VPS over SSH, installs a censorship-resistant VPN on it and hands you
-ready-to-paste configs for [v2rayNG](https://github.com/2dust/v2rayNG). It also audits the server's
+ready-to-paste configs for any Xray client, such as [v2rayNG](https://github.com/2dust/v2rayNG). It also audits the server's
 security and fixes common problems with automatic rollback.
 
 No accounts, no backend, no telemetry: the app talks only to your server.
@@ -26,7 +26,13 @@ No accounts, no backend, no telemetry: the app talks only to your server.
 - **Ad blocking** for every device connected through the VPN.
 - **Live progress** with per-step retry and skip of optional steps. The installer keeps running if
   the phone disconnects, and the app re-attaches to it.
-- **Client configs** for v2rayNG: smart routing JSON, full tunnel JSON or a `vless://` link, plus a QR code.
+- **Configs per person or device**, each with its own key: add one with any name and an optional
+  expiry (1 day, 3 days, 30 days or a date of your choice), copy it as smart routing JSON, full tunnel
+  JSON or a `vless://` link, show a QR code, and revoke it at any time.
+- **Already set-up servers are recognized**: adding a server that Kitsune has set up before skips the
+  installation and brings in its configs.
+- **Several phones per server**: a new phone shows an access code that a phone already managing the
+  server authorizes, so private keys never leave the device that created them.
 - **Security audit** with a score, a guided fix wizard and undo. Fixes that touch SSH or the
   firewall are rolled back automatically if the app cannot reconnect afterwards.
 - **SSH keys stay on the phone.** Sign in once with a password and Kitsune installs its own
@@ -105,15 +111,16 @@ builds the APKs and publishes them as a GitHub release tagged with the version f
 
 ```sh
 cat > params.env <<'ENV'
-CLIENTS=phone,pc
+DEFAULT_CLIENT=phone
 ADBLOCK=1
 ENV
-scp server/kitsune-setup.sh params.env root@SERVER:
+scp server/kitsune-setup.sh server/kitsune-clients.sh params.env root@SERVER:
 ssh -t root@SERVER 'bash kitsune-setup.sh params.env'
 ```
 
 Every parameter is optional; the full list is in [server/PROTOCOL.md](server/PROTOCOL.md).
-Client configs are written to `out/` next to the parameter file.
+Client configs are written to `out/` next to the parameter file; manage clients later with
+`kitsune-clients.sh` (installed to `/usr/local/lib/kitsune/`).
 
 ## Security
 

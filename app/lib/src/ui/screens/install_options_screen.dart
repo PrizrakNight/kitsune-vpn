@@ -68,35 +68,6 @@ class _InstallOptionsScreenState extends State<InstallOptionsScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            SectionLabel(s.sectionProfiles),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final name in o.clients)
-                  InputChip(
-                    label: Text(name),
-                    avatar: const Icon(Icons.smartphone, size: 16, color: Palette.accentSoft),
-                    labelStyle: const TextStyle(color: Palette.text, fontWeight: FontWeight.w500),
-                    backgroundColor: Palette.plumSelected,
-                    side: BorderSide.none,
-                    onDeleted: o.clients.length > 1
-                        ? () => _update(o.copyWith(clients: [...o.clients]..remove(name)))
-                        : null,
-                  ),
-                ActionChip(
-                  avatar: const Icon(Icons.add, size: 16, color: Palette.textSecondary),
-                  label: Text(s.addProfile),
-                  backgroundColor: Colors.transparent,
-                  side: const BorderSide(color: Palette.border),
-                  onPressed: _addProfile,
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(s.profilesNote, style: TextStyles.caption),
-            const SizedBox(height: 12),
             SectionLabel(s.sectionProtocols),
             const SizedBox(height: 8),
             RowGroup(
@@ -181,7 +152,8 @@ class _InstallOptionsScreenState extends State<InstallOptionsScreen> {
     final store = StoreScope.read(context);
     final server = store.byId(widget.serverId);
     if (server == null) return;
-    await store.put(server.copyWith(options: _options));
+    final firstClientName = AppStrings.of(context).firstClientName;
+    await store.put(server.copyWith(options: _options!.copyWith(firstClientName: firstClientName)));
     if (!mounted) return;
     openScreen(context, InstallScreen(serverId: widget.serverId), replace: true);
   }
@@ -212,19 +184,6 @@ class _InstallOptionsScreenState extends State<InstallOptionsScreen> {
     final sni = values[0].trim().toLowerCase();
     if (sni.isNotEmpty && !InstallOptions.hostPattern.hasMatch(sni)) return;
     _update(o.copyWith(realitySni: sni.isEmpty ? 'auto' : sni));
-  }
-
-  Future<void> _addProfile() async {
-    final s = AppStrings.of(context);
-    final o = _options!;
-    final values = await _promptFields(
-      title: s.addProfile,
-      note: s.profileNameInvalid,
-      fields: [(s.profileNameLabel, '')],
-    );
-    final name = values?[0].trim() ?? '';
-    if (!InstallOptions.profileNamePattern.hasMatch(name) || o.clients.contains(name)) return;
-    _update(o.copyWith(clients: [...o.clients, name]));
   }
 
   Future<void> _editTestSites() async {
