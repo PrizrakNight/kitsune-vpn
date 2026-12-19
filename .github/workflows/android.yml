@@ -46,26 +46,21 @@ jobs:
         run: tool/sync_server_assets.sh
 
       - name: Install dependencies
+        id: deps
         run: flutter pub get
-
-      - name: Check formatting
-        run: |
-          dart format lib test
-          git diff --output=../format.patch
-          git diff --exit-code --stat
-
-      - name: Upload formatting patch
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: format-patch
-          path: format.patch
 
       - name: Analyze
         run: flutter analyze
 
       - name: Test
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: flutter test
+
+      - name: Check formatting
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          dart format lib test
+          git diff --exit-code || { echo "::error::Run 'dart format lib test' in app/ and commit the result."; exit 1; }
 
       - name: Configure release signing
         env:
