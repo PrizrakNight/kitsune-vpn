@@ -122,6 +122,11 @@ class _ServerList extends StatelessWidget {
 class _ServerCard extends StatelessWidget {
   const _ServerCard({required this.server, required this.reveal});
 
+  static final ButtonStyle _compactButton = FilledButton.styleFrom(
+    minimumSize: const Size(0, 44),
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+  );
+
   final Server server;
   final bool reveal;
 
@@ -182,26 +187,24 @@ class _ServerCard extends StatelessWidget {
           Row(
             children: [
               TextButton(onPressed: () => _open(context), child: Text(s.open)),
-              const Spacer(),
-              if (server.status == ServerStatus.ready && summary != null && summary.clients.isNotEmpty)
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  onPressed: () => _copy(context, summary.clients.first),
-                  icon: const Icon(Icons.copy_rounded, size: 16),
-                  label: Text(s.copyConfig),
-                )
-              else
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  onPressed: () => _continueSetup(context),
-                  child: Text(s.continueSetup),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: server.status == ServerStatus.ready && summary != null && summary.clients.isNotEmpty
+                      ? FilledButton.icon(
+                          style: _compactButton,
+                          onPressed: () => _copy(context, summary.clients.first),
+                          icon: const Icon(Icons.copy_rounded, size: 16),
+                          label: Text(s.copyConfig, overflow: TextOverflow.ellipsis),
+                        )
+                      : FilledButton(
+                          style: _compactButton,
+                          onPressed: () => _continueSetup(context),
+                          child: Text(s.continueSetup, overflow: TextOverflow.ellipsis),
+                        ),
                 ),
+              ),
             ],
           ),
         ],

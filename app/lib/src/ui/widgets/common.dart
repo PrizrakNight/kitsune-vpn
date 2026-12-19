@@ -97,9 +97,12 @@ class StatusPill extends StatelessWidget {
           ),
           const SizedBox(width: 6),
         ],
-        Text(
-          label,
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: tone.foreground),
+        Flexible(
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: tone.foreground),
+          ),
         ),
       ],
     ),

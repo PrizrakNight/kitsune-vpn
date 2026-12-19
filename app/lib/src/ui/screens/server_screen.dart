@@ -126,20 +126,24 @@ class _ServerScreenState extends State<ServerScreen> {
             const SizedBox(height: 18),
             KCard(
               padding: EdgeInsets.zero,
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                leading: Icon(
-                  Icons.shield_outlined,
-                  color: server.securityScore == null
-                      ? Palette.accentSoft
-                      : toneForScore(server.securityScore!).foreground,
+              child: Material(
+                type: MaterialType.transparency,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                  leading: Icon(
+                    Icons.shield_outlined,
+                    color: server.securityScore == null
+                        ? Palette.accentSoft
+                        : toneForScore(server.securityScore!).foreground,
+                  ),
+                  title: Text(s.checkSecurity, style: TextStyles.cardTitle),
+                  subtitle: server.securityScore == null
+                      ? null
+                      : Text(s.securityScore(server.securityScore!), style: TextStyles.caption),
+                  trailing: const Icon(Icons.chevron_right, color: Palette.textMuted),
+                  onTap: () => openScreen(context, SecurityScreen(serverId: server.id)),
                 ),
-                title: Text(s.checkSecurity, style: TextStyles.cardTitle),
-                subtitle: server.securityScore == null
-                    ? null
-                    : Text(s.securityScore(server.securityScore!), style: TextStyles.caption),
-                trailing: const Icon(Icons.chevron_right, color: Palette.textMuted),
-                onTap: () => openScreen(context, SecurityScreen(serverId: server.id)),
               ),
             ),
           ],
@@ -222,12 +226,15 @@ class _StatusCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               StatusPill(label: s.statusReady, tone: Tone.success),
-              const Spacer(),
+              const TagChip('XHTTP-Reality', highlighted: true),
               if (summary.hysteria) const TagChip('Hysteria2'),
-              if (summary.adblock) ...[const SizedBox(width: 6), TagChip(s.adblock, highlighted: true)],
+              if (summary.adblock) const TagChip('AdBlock'),
             ],
           ),
           if (summary.verify.isNotEmpty) ...[

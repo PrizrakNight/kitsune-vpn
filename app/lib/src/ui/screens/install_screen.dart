@@ -55,7 +55,7 @@ class _InstallScreenState extends State<InstallScreen> {
   final Stopwatch _clock = Stopwatch();
   final List<String> _log = [];
   final Set<String> _skipSteps = {};
-  late List<_StepRow> _steps;
+  List<_StepRow> _steps = [];
   Timer? _ticker;
   SshConnection? _connection;
   StreamSubscription<InstallEvent>? _subscription;

@@ -197,7 +197,12 @@ void main() {
       });
 
       testWidgets('install options', (tester) async {
-        await _pump(tester, const InstallOptionsScreen(serverId: '4'), locale: locale, servers: _servers);
+        await _pump(
+          tester,
+          const InstallOptionsScreen(serverId: '4'),
+          locale: locale,
+          servers: _servers,
+        );
         await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
         await tester.pump();
       });
@@ -215,7 +220,12 @@ void main() {
       });
 
       testWidgets('ready server with every format', (tester) async {
-        await _pump(tester, const ServerScreen(serverId: '1'), locale: locale, servers: _servers);
+        await _pump(
+          tester,
+          const ServerScreen(serverId: '1'),
+          locale: locale,
+          servers: _servers,
+        );
         final s = AppStrings.of(tester.element(find.byType(ServerScreen)));
         for (final label in [s.formatFull, s.formatLink, s.formatSmart]) {
           await tester.tap(find.text(label));
@@ -252,12 +262,7 @@ void main() {
 
         await _pump(
           tester,
-          SecurityResultScreen(
-            serverId: '1',
-            scoreBefore: 40,
-            applied: _report.fixable,
-            auditor: const _FakeAuditor(),
-          ),
+          SecurityResultScreen(serverId: '1', scoreBefore: 40, applied: _report.fixable, auditor: const _FakeAuditor()),
           locale: locale,
           servers: _servers,
         );
