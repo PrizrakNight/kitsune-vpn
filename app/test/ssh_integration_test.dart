@@ -29,7 +29,7 @@ void main() {
       );
       expect(stages, AccessStage.values);
       expect(server.hostKeyFingerprint, isNotEmpty);
-      expect(server.publicKeyBody, startsWith('ssh-ed25519 '));
+      expect(server.publicKeyBody, startsWith('AAAAC3NzaC1lZDI1NTE5'));
 
       final connection = await access.connect(server);
       try {
