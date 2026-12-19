@@ -223,6 +223,8 @@ void main() {
         await tester.enterText(find.byType(TextFormField).first, '203.0.113.7');
         await tester.tap(find.text(s.getAccessCode));
         await tester.pump();
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -800));
+        await tester.pump();
         expect(find.textContaining('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5'), findsOneWidget);
         expect(find.text(s.connect), findsOneWidget);
       });
