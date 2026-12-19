@@ -51,7 +51,7 @@ jobs:
 
       - name: Install dependencies
         id: deps
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
       - name: Start a disposable SSH server
         working-directory: .

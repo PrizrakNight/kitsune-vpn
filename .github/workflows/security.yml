@@ -30,11 +30,7 @@ jobs:
           cache: true
 
       - name: Resolve dependencies from the lockfile
-        run: |
-          flutter pub get
-          echo '----- BEGIN LOCK -----'
-          cat pubspec.lock
-          echo '----- END LOCK -----'
+        run: flutter pub get --enforce-lockfile
 
       - name: Report outdated packages
         run: flutter pub outdated
