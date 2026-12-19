@@ -5,12 +5,7 @@ enum MessageLevel { info, warn, error }
 ///
 /// The app localizes it by [code] and [args]; [text] is the English fallback.
 class ServerMessage {
-  const ServerMessage({
-    required this.level,
-    required this.code,
-    required this.text,
-    this.args = const {},
-  });
+  const ServerMessage({required this.level, required this.code, required this.text, this.args = const {}});
 
   factory ServerMessage.fromJson(Map<String, Object?> json) => ServerMessage(
     level: switch (json['level'] ?? json['status']) {
@@ -28,12 +23,7 @@ class ServerMessage {
   final String text;
   final Map<String, String> args;
 
-  Map<String, Object?> toJson() => {
-    'level': level.name,
-    'code': code,
-    'text': text,
-    'args': args,
-  };
+  Map<String, Object?> toJson() => {'level': level.name, 'code': code, 'text': text, 'args': args};
 }
 
 Map<String, String> _stringMap(Object? value) {

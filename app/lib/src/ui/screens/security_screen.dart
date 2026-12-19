@@ -80,7 +80,8 @@ class _SecurityScreenState extends State<SecurityScreen> {
                 _Loading(text: s.auditing)
               else if (_error != null && report == null)
                 InfoBanner(text: _error!, icon: Icons.error_outline, tone: Tone.danger)
-              else if (report != null) ..._reportView(s, report),
+              else if (report != null)
+                ..._reportView(s, report),
             ],
           ),
         ),
@@ -141,10 +142,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
       else ...[
         SectionLabel(s.needsFixing),
         const SizedBox(height: 8),
-        for (final check in issues) ...[
-          _IssueCard(check: check),
-          const SizedBox(height: 10),
-        ],
+        for (final check in issues) ...[_IssueCard(check: check), const SizedBox(height: 10)],
       ],
       if (passed.isNotEmpty) ...[
         const SizedBox(height: 8),

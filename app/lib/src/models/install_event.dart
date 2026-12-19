@@ -47,11 +47,10 @@ sealed class InstallEvent {
     };
   }
 
-  static List<ServerMessage> _notes(Map<String, Object?> json) =>
-      (json['notes'] as List<Object?>? ?? const [])
-          .whereType<Map<String, Object?>>()
-          .map(ServerMessage.fromJson)
-          .toList();
+  static List<ServerMessage> _notes(Map<String, Object?> json) => (json['notes'] as List<Object?>? ?? const [])
+      .whereType<Map<String, Object?>>()
+      .map(ServerMessage.fromJson)
+      .toList();
 }
 
 final class StepStarted extends InstallEvent {

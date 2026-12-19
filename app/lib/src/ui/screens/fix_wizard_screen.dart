@@ -93,11 +93,7 @@ class _FixWizardScreenState extends State<FixWizardScreen> {
             children: [
               ScreenHeader(title: s.fixing, subtitle: s.issueOf(_index + 1, _issues.length), leadingIcon: Icons.close),
               const SizedBox(height: 18),
-              StepBar(
-                colors: [
-                  for (var i = 0; i < _issues.length; i++) i <= _index ? Palette.accent : Palette.track,
-                ],
-              ),
+              StepBar(colors: [for (var i = 0; i < _issues.length; i++) i <= _index ? Palette.accent : Palette.track]),
               const SizedBox(height: 22),
               Text(s.checkTitle(check), style: TextStyles.headline),
               const SizedBox(height: 8),
@@ -106,10 +102,7 @@ class _FixWizardScreenState extends State<FixWizardScreen> {
               _Block(title: s.whyItMatters, text: s.checkDetail(check)),
               const SizedBox(height: 12),
               _Block(title: s.whatWeDo, text: s.fixDescription(check)),
-              if (check.risky) ...[
-                const SizedBox(height: 12),
-                InfoBanner(text: s.safetyNote, icon: Icons.restore),
-              ],
+              if (check.risky) ...[const SizedBox(height: 12), InfoBanner(text: s.safetyNote, icon: Icons.restore)],
               if (_resultText.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 InfoBanner(

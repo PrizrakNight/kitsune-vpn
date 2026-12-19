@@ -40,7 +40,6 @@ class _KitsuneAppState extends State<KitsuneApp> {
       supportedLocales: AppStrings.supportedLocales,
       localizationsDelegates: const [AppStrings.delegate, ...GlobalMaterialLocalizations.delegates],
       localeResolutionCallback: resolveLocale,
-      builder: (context, child) => MaterialUiCompatibilityBridge(child: child!),
       home: const HomeScreen(),
     ),
   );

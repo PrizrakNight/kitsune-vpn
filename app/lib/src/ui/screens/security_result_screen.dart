@@ -90,7 +90,14 @@ class _SecurityResultScreenState extends State<SecurityResultScreen> {
             Center(
               child: after == null
                   ? const SizedBox.square(dimension: 120, child: CircularProgressIndicator(color: Palette.glow))
-                  : ScoreRing(value: after / 100, color: tone.dot, label: '$after', caption: '/ 100', size: 140, stroke: 10),
+                  : ScoreRing(
+                      value: after / 100,
+                      color: tone.dot,
+                      label: '$after',
+                      caption: '/ 100',
+                      size: 140,
+                      stroke: 10,
+                    ),
             ),
             const SizedBox(height: 22),
             Text(

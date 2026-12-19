@@ -80,11 +80,7 @@ class InstallOptions {
   };
 
   /// Renders the `params.env` file consumed by `kitsune-setup.sh`.
-  String toParamsEnv({
-    required int sshPort,
-    bool regenerate = false,
-    Set<String> skipSteps = const {},
-  }) {
+  String toParamsEnv({required int sshPort, bool regenerate = false, Set<String> skipSteps = const {}}) {
     final values = <String, String>{
       'DOMAIN': domain,
       'EMAIL': email,

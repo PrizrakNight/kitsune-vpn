@@ -63,7 +63,15 @@ class _FoxPainter extends CustomPainter {
 
 /// Circular progress ring with a centred label.
 class ScoreRing extends StatelessWidget {
-  const ScoreRing({super.key, required this.value, required this.color, required this.label, this.caption, this.size = 92, this.stroke = 8});
+  const ScoreRing({
+    super.key,
+    required this.value,
+    required this.color,
+    required this.label,
+    this.caption,
+    this.size = 92,
+    this.stroke = 8,
+  });
 
   /// Fill fraction from 0 to 1.
   final double value;
@@ -82,10 +90,7 @@ class ScoreRing extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              label,
-              style: TextStyles.headline.copyWith(fontSize: size * 0.28, height: 1),
-            ),
+            Text(label, style: TextStyles.headline.copyWith(fontSize: size * 0.28, height: 1)),
             if (caption != null) Text(caption!, style: TextStyles.caption.copyWith(fontSize: 11)),
           ],
         ),
@@ -131,9 +136,7 @@ class QrView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final image = QrImage(
-      QrCode(payload: QrPayload.fromString(data), errorCorrectLevel: QrErrorCorrectLevel.low),
-    );
+    final image = QrImage(QrCode(payload: QrPayload.fromString(data), errorCorrectLevel: QrErrorCorrectLevel.low));
     return Container(
       width: size,
       height: size,

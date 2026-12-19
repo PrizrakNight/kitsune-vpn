@@ -82,14 +82,11 @@ class _ServerScreenState extends State<ServerScreen> {
                   onChanged: (f) => setState(() => _format = f),
                 ),
                 const SizedBox(height: 10),
-                Text(
-                  switch (_format) {
-                    ConfigFormat.smart => s.formatSmartHint,
-                    ConfigFormat.full => s.formatFullHint,
-                    ConfigFormat.link => s.formatLinkHint,
-                  },
-                  style: TextStyles.caption,
-                ),
+                Text(switch (_format) {
+                  ConfigFormat.smart => s.formatSmartHint,
+                  ConfigFormat.full => s.formatFullHint,
+                  ConfigFormat.link => s.formatLinkHint,
+                }, style: TextStyles.caption),
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: () => _copy(configText(profile, _format), s.copied),
@@ -133,7 +130,9 @@ class _ServerScreenState extends State<ServerScreen> {
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 leading: Icon(
                   Icons.shield_outlined,
-                  color: server.securityScore == null ? Palette.accentSoft : toneForScore(server.securityScore!).foreground,
+                  color: server.securityScore == null
+                      ? Palette.accentSoft
+                      : toneForScore(server.securityScore!).foreground,
                 ),
                 title: Text(s.checkSecurity, style: TextStyles.cardTitle),
                 subtitle: server.securityScore == null
@@ -181,9 +180,7 @@ class _ServerScreenState extends State<ServerScreen> {
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
             child: QrView(data: profile.vlessLink),
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(AppStrings.of(context).close)),
-          ],
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(AppStrings.of(context).close))],
         ),
       ),
     );
@@ -230,10 +227,7 @@ class _StatusCard extends StatelessWidget {
               StatusPill(label: s.statusReady, tone: Tone.success),
               const Spacer(),
               if (summary.hysteria) const TagChip('Hysteria2'),
-              if (summary.adblock) ...[
-                const SizedBox(width: 6),
-                TagChip(s.adblock, highlighted: true),
-              ],
+              if (summary.adblock) ...[const SizedBox(width: 6), TagChip(s.adblock, highlighted: true)],
             ],
           ),
           if (summary.verify.isNotEmpty) ...[
@@ -241,9 +235,7 @@ class _StatusCard extends StatelessWidget {
             Wrap(
               spacing: 6,
               runSpacing: 6,
-              children: [
-                for (final check in summary.verify) _VerifyChip(text: s.verify(check), level: check.level),
-              ],
+              children: [for (final check in summary.verify) _VerifyChip(text: s.verify(check), level: check.level)],
             ),
           ],
         ],
@@ -278,7 +270,9 @@ class _VerifyChip extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: tone.foreground),
           const SizedBox(width: 6),
-          Flexible(child: Text(text, style: TextStyle(fontSize: 12.5, color: tone.foreground))),
+          Flexible(
+            child: Text(text, style: TextStyle(fontSize: 12.5, color: tone.foreground)),
+          ),
         ],
       ),
     );

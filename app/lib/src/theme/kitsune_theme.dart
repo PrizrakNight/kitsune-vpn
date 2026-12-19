@@ -33,29 +33,13 @@ abstract final class TextStyles {
     color: Palette.text,
   );
 
-  static const TextStyle body = TextStyle(
-    fontSize: 14,
-    height: 1.45,
-    color: Palette.textSecondary,
-  );
+  static const TextStyle body = TextStyle(fontSize: 14, height: 1.45, color: Palette.textSecondary);
 
-  static const TextStyle caption = TextStyle(
-    fontSize: 12,
-    height: 1.35,
-    color: Palette.textMuted,
-  );
+  static const TextStyle caption = TextStyle(fontSize: 12, height: 1.35, color: Palette.textMuted);
 
-  static const TextStyle sectionLabel = TextStyle(
-    fontSize: 12,
-    letterSpacing: 1,
-    color: Palette.textMuted,
-  );
+  static const TextStyle sectionLabel = TextStyle(fontSize: 12, letterSpacing: 1, color: Palette.textMuted);
 
-  static const TextStyle mono = TextStyle(
-    fontFamily: Fonts.mono,
-    fontSize: 13,
-    color: Palette.textMuted,
-  );
+  static const TextStyle mono = TextStyle(fontFamily: Fonts.mono, fontSize: 13, color: Palette.textMuted);
 }
 
 /// Builds the dark Material theme used by the whole app.
@@ -99,12 +83,8 @@ ThemeData buildKitsuneTheme() {
       hintStyle: const TextStyle(color: Palette.textFaint),
       border: inputBorder,
       enabledBorder: inputBorder,
-      focusedBorder: inputBorder.copyWith(
-        borderSide: const BorderSide(color: Palette.accent, width: 1.5),
-      ),
-      errorBorder: inputBorder.copyWith(
-        borderSide: const BorderSide(color: Palette.danger),
-      ),
+      focusedBorder: inputBorder.copyWith(borderSide: const BorderSide(color: Palette.accent, width: 1.5)),
+      errorBorder: inputBorder.copyWith(borderSide: const BorderSide(color: Palette.danger)),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -126,9 +106,7 @@ ThemeData buildKitsuneTheme() {
         textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
       ),
     ),
-    textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: Palette.link),
-    ),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: Palette.link)),
     switchTheme: SwitchThemeData(
       thumbColor: const WidgetStatePropertyAll(Colors.white),
       trackColor: WidgetStateProperty.resolveWith(

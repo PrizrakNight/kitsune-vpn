@@ -34,10 +34,7 @@ class ServerStore extends ChangeNotifier {
   /// Inserts [server] or replaces the stored server with the same id.
   Future<void> put(Server server) async {
     final index = _servers.indexWhere((s) => s.id == server.id);
-    _servers = [
-      for (final s in _servers) s.id == server.id ? server : s,
-      if (index < 0) server,
-    ];
+    _servers = [for (final s in _servers) s.id == server.id ? server : s, if (index < 0) server];
     notifyListeners();
     await _repository.save(_servers);
   }
@@ -58,12 +55,10 @@ class ServerStore extends ChangeNotifier {
 class StoreScope extends InheritedNotifier<ServerStore> {
   const StoreScope({super.key, required ServerStore store, required super.child}) : super(notifier: store);
 
-  static ServerStore of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<StoreScope>()!.notifier!;
+  static ServerStore of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<StoreScope>()!.notifier!;
 
   /// Reads the store without subscribing to changes.
-  static ServerStore read(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<StoreScope>()!.notifier!;
+  static ServerStore read(BuildContext context) => context.getInheritedWidgetOfExactType<StoreScope>()!.notifier!;
 }
 
 /// Masks the middle octets of an IPv4 address unless [reveal] is set.

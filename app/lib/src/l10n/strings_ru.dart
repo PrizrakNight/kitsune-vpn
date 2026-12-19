@@ -168,8 +168,7 @@ class RuStrings extends AppStrings {
   String get errHostKeyChanged =>
       'Сервер изменил свою подпись с прошлого подключения. Если вы его не переустанавливали, соединение может перехватываться.';
   @override
-  String get errNeedsRoot =>
-      'Нужны права root: войдите под root или пользователем с sudo без пароля.';
+  String get errNeedsRoot => 'Нужны права root: войдите под root или пользователем с sudo без пароля.';
   @override
   String get errKeyRejected =>
       'Ключ установлен, но сервер его не принимает. Проверьте, что вход по ключам включён в sshd.';
@@ -193,8 +192,7 @@ class RuStrings extends AppStrings {
   @override
   String get emailLabel => 'Email для Let\'s Encrypt (необязательно)';
   @override
-  String get domainDialogNote =>
-      'Создайте A-запись на IP сервера. В Cloudflare — без проксирования (серое облако).';
+  String get domainDialogNote => 'Создайте A-запись на IP сервера. В Cloudflare — без проксирования (серое облако).';
   @override
   String get camouflageSite => 'Сайт для маскировки';
   @override
@@ -264,8 +262,7 @@ class RuStrings extends AppStrings {
   @override
   String get stepFailed => 'Шаг не выполнен';
   @override
-  String stepsSaved(int count) =>
-      'Готово и сохранено шагов: $count. Повтор займёт несколько секунд.';
+  String stepsSaved(int count) => 'Готово и сохранено шагов: $count. Повтор займёт несколько секунд.';
   @override
   String get retryStep => 'Повторить шаг';
   @override
@@ -303,8 +300,7 @@ class RuStrings extends AppStrings {
     'os_unsupported': 'Нужен Debian или Ubuntu, а на сервере: {os}.',
     'arch_unsupported': 'Архитектура процессора не поддерживается: {arch}.',
     'no_public_ip': 'Не удалось определить публичный IPv4.',
-    'dns_mismatch':
-        'A-запись {domain} указывает на {resolved}, а должна на {ip}. Исправьте DNS (в Cloudflare без проксирования), подождите пару минут и повторите.',
+    'dns_mismatch': 'A-запись {domain} указывает на {resolved}, а должна на {ip}. Исправьте DNS (в Cloudflare без проксирования), подождите пару минут и повторите.',
     'xray_install_failed': 'Xray не установился.',
     'x25519_failed': 'Не удалось создать ключи REALITY.',
     'no_sni_candidates': 'Ни один сайт для маскировки не ответил по TLS 1.3. Укажите сайт вручную.',
@@ -369,8 +365,7 @@ class RuStrings extends AppStrings {
   @override
   String get deleteServer => 'Убрать из приложения';
   @override
-  String get deleteServerConfirm =>
-      'Сервер и его ключ будут удалены с телефона. VPN на сервере продолжит работать.';
+  String get deleteServerConfirm => 'Сервер и его ключ будут удалены с телефона. VPN на сервере продолжит работать.';
   @override
   String get checkSecurity => 'Проверить защиту';
   @override
@@ -424,8 +419,7 @@ class RuStrings extends AppStrings {
   @override
   String get allGood => 'В порядке';
   @override
-  String fixIssues(int count) =>
-      'Исправить $count ${_plural(count, 'проблему', 'проблемы', 'проблем')}';
+  String fixIssues(int count) => 'Исправить $count ${_plural(count, 'проблему', 'проблемы', 'проблем')}';
   @override
   String get nothingToFix => 'Исправлять нечего';
   @override
@@ -464,10 +458,8 @@ class RuStrings extends AppStrings {
 
   @override
   Map<String, String> get checkIssueDetails => const {
-    'ssh_password':
-        'Пароли подбирают боты круглые сутки. Вход по ключу у вас уже есть — пароль можно запретить.',
-    'foreign_keys':
-        'Сервер принимает ключи, созданные не Kitsune: {keys}. Если вы их не добавляли, по ним можно войти в обход вас.',
+    'ssh_password': 'Пароли подбирают боты круглые сутки. Вход по ключу у вас уже есть — пароль можно запретить.',
+    'foreign_keys': 'Сервер принимает ключи, созданные не Kitsune: {keys}. Если вы их не добавляли, по ним можно войти в обход вас.',
     'firewall': 'Любой сервис на сервере виден из интернета. UFW оставит открытыми только SSH и VPN.',
     'open_ports': 'Видны из интернета: {services}. Закроем их в файрволе, локально они продолжат работать.',
     'fail2ban': 'Никто не блокирует адреса, которые подбирают доступ к SSH.',
@@ -476,8 +468,7 @@ class RuStrings extends AppStrings {
     'reboot_required': 'Обновлённые части системы заработают после перезагрузки. VPN будет недоступен около минуты.',
     'journald': 'Система помнит, кто и когда входил и подключался. Ограничим хранение сутками.',
     'xray_logs': 'В журнал Xray попадают адреса сайтов, которые вы открываете через VPN.',
-    'hoster_agent':
-        'qemu-guest-agent позволяет хостеру выполнять команды на сервере. Отключение может сломать сброс пароля в панели хостера.',
+    'hoster_agent': 'qemu-guest-agent позволяет хостеру выполнять команды на сервере. Отключение может сломать сброс пароля в панели хостера.',
     'time_sync': 'REALITY чувствителен к расхождению часов: VPN может не подключиться.',
     'ssh_port': 'Сама по себе это не защита, но смена порта убирает шум сканеров из журналов. Меняется вручную.',
     'sudo_users': 'Убедитесь, что знаете каждого. Kitsune не удаляет пользователей.',

@@ -115,7 +115,7 @@ class SshConnection {
     try {
       await client.authenticated;
     } on Object catch (e) {
-      client.close();
+      unawaited(client.close());
       if (hostKeyMismatch) throw const SshException(SshFailure.hostKeyChanged);
       if (e is SSHAuthError) throw SshException(SshFailure.authFailed, '$e');
       if (e is TimeoutException) throw const SshException(SshFailure.timeout);

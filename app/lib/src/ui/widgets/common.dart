@@ -90,10 +90,17 @@ class StatusPill extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (dot) ...[
-          Container(width: 7, height: 7, decoration: BoxDecoration(color: tone.dot, shape: BoxShape.circle)),
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(color: tone.dot, shape: BoxShape.circle),
+          ),
           const SizedBox(width: 6),
         ],
-        Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: tone.foreground)),
+        Text(
+          label,
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: tone.foreground),
+        ),
       ],
     ),
   );
@@ -113,10 +120,7 @@ class TagChip extends StatelessWidget {
       color: highlighted ? Palette.plumSelected : Palette.surfaceMuted,
       borderRadius: BorderRadius.circular(8),
     ),
-    child: Text(
-      label,
-      style: TextStyle(fontSize: 12, color: highlighted ? Palette.accentSoft : Palette.textSecondary),
-    ),
+    child: Text(label, style: TextStyle(fontSize: 12, color: highlighted ? Palette.accentSoft : Palette.textSecondary)),
   );
 }
 
@@ -183,7 +187,13 @@ class FramedIconButton extends StatelessWidget {
 
 /// Screen header with a back button, a title and an optional subtitle.
 class ScreenHeader extends StatelessWidget {
-  const ScreenHeader({super.key, required this.title, this.subtitle, this.trailing, this.leadingIcon = Icons.arrow_back_ios_new});
+  const ScreenHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.leadingIcon = Icons.arrow_back_ios_new,
+  });
 
   final String title;
   final String? subtitle;
@@ -237,7 +247,13 @@ class StepBar extends StatelessWidget {
 
 /// Pill-shaped single-choice selector.
 class SegmentedPicker<T> extends StatelessWidget {
-  const SegmentedPicker({super.key, required this.values, required this.selected, required this.labelOf, required this.onChanged});
+  const SegmentedPicker({
+    super.key,
+    required this.values,
+    required this.selected,
+    required this.labelOf,
+    required this.onChanged,
+  });
 
   final List<T> values;
   final T selected;
@@ -308,11 +324,11 @@ class SettingRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: Palette.text)),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 3),
-                  Text(subtitle!, style: TextStyles.caption),
-                ],
+                Text(
+                  title,
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: Palette.text),
+                ),
+                if (subtitle != null) ...[const SizedBox(height: 3), Text(subtitle!, style: TextStyles.caption)],
               ],
             ),
           ),
@@ -345,7 +361,14 @@ class SwitchRow extends StatelessWidget {
 
 /// [SettingRow] that shows a value and a chevron.
 class ValueRow extends StatelessWidget {
-  const ValueRow({super.key, required this.title, this.subtitle, required this.value, required this.onTap, this.highlight = false});
+  const ValueRow({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.value,
+    required this.onTap,
+    this.highlight = false,
+  });
 
   final String title;
   final String? subtitle;
@@ -421,10 +444,7 @@ class BottomActions extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const SizedBox(height: 10),
-            children[i],
-          ],
+          for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 10), children[i]],
         ],
       ),
     ),

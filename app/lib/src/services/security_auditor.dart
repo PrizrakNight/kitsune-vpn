@@ -25,7 +25,10 @@ class SecurityAuditor {
 
   /// Applies fix [id]. Risky fixes are confirmed only after a fresh connection succeeds.
   Future<FixResult> apply(Server server, String id) async {
-    final result = await _withConnection(server, (c) async => FixResult.fromJson(await _invoke(c, server, 'apply', id)));
+    final result = await _withConnection(
+      server,
+      (c) async => FixResult.fromJson(await _invoke(c, server, 'apply', id)),
+    );
     if (!result.ok || !result.needsConfirm) return result;
     try {
       await _withConnection(server, (c) => _invoke(c, server, 'confirm', id));
@@ -54,7 +57,9 @@ class SecurityAuditor {
     await c.upload('$dir/${RemoteScripts.security}', await RemoteScripts.load(RemoteScripts.security));
     final args = [command, ?id].map(shellQuote).join(' ');
     final trusted = shellQuote(server.publicKeyBody);
-    final result = await c.run('cd $dir && ${c.asRoot('env TRUSTED_KEYS=$trusted bash ${RemoteScripts.security} $args')}');
+    final result = await c.run(
+      'cd $dir && ${c.asRoot('env TRUSTED_KEYS=$trusted bash ${RemoteScripts.security} $args')}',
+    );
     final output = result.stdout.trim().split('\n').lastWhere((l) => l.startsWith('{'), orElse: () => '');
     if (output.isEmpty) throw SshException(SshFailure.connectionLost, result.stderr);
     final decoded = jsonDecode(output);

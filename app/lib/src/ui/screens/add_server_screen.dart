@@ -59,16 +59,30 @@ class _AddServerScreenState extends State<AddServerScreen> {
               const SizedBox(height: 18),
               const StepBar(colors: [Palette.accent, Palette.track]),
               const SizedBox(height: 22),
-              _field(controller: _host, label: s.hostLabel, keyboard: TextInputType.url, mono: true, validator: _required),
+              _field(
+                controller: _host,
+                label: s.hostLabel,
+                keyboard: TextInputType.url,
+                mono: true,
+                validator: _required,
+              ),
               const SizedBox(height: 14),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: _field(controller: _port, label: s.portLabel, keyboard: TextInputType.number, mono: true, validator: _validatePort),
+                    child: _field(
+                      controller: _port,
+                      label: s.portLabel,
+                      keyboard: TextInputType.number,
+                      mono: true,
+                      validator: _validatePort,
+                    ),
                   ),
                   const SizedBox(width: 12),
-                  Expanded(child: _field(controller: _user, label: s.userLabel, mono: true, validator: _required)),
+                  Expanded(
+                    child: _field(controller: _user, label: s.userLabel, mono: true, validator: _required),
+                  ),
                 ],
               ),
               const SizedBox(height: 20),
@@ -89,7 +103,10 @@ class _AddServerScreenState extends State<AddServerScreen> {
                   validator: _required,
                   suffix: IconButton(
                     tooltip: s.passwordLabel,
-                    icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined, color: Palette.textMuted),
+                    icon: Icon(
+                      _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                      color: Palette.textMuted,
+                    ),
                     onPressed: () => setState(() => _obscure = !_obscure),
                   ),
                 ),
@@ -128,7 +145,10 @@ class _AddServerScreenState extends State<AddServerScreen> {
                 ? Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+                      const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      ),
                       const SizedBox(width: 12),
                       Flexible(child: Text(_stageText(s), overflow: TextOverflow.ellipsis)),
                     ],

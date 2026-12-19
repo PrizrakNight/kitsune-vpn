@@ -255,8 +255,7 @@ class EnStrings extends AppStrings {
   @override
   String get stepFailed => 'Step failed';
   @override
-  String stepsSaved(int count) =>
-      '$count steps are done and saved. Retrying takes only a few seconds.';
+  String stepsSaved(int count) => '$count steps are done and saved. Retrying takes only a few seconds.';
   @override
   String get retryStep => 'Retry step';
   @override
@@ -294,12 +293,12 @@ class EnStrings extends AppStrings {
     'os_unsupported': 'Debian or Ubuntu is required, found: {os}.',
     'arch_unsupported': 'Unsupported processor architecture: {arch}.',
     'no_public_ip': 'Cannot detect the public IPv4 address.',
-    'dns_mismatch':
-        'The A record of {domain} points to {resolved} instead of {ip}. Fix DNS (no proxying in Cloudflare), wait a few minutes and retry.',
+    'dns_mismatch': 'The A record of {domain} points to {resolved} instead of {ip}. Fix DNS (no proxying in Cloudflare), wait a few minutes and retry.',
     'xray_install_failed': 'Xray was not installed.',
     'x25519_failed': 'Failed to generate REALITY keys.',
     'no_sni_candidates': 'No camouflage site answered over TLS 1.3. Set the site manually.',
-    'cert_failed': 'Let\'s Encrypt did not issue a certificate. Make sure port 80/tcp is open at your provider and retry.',
+    'cert_failed':
+        'Let\'s Encrypt did not issue a certificate. Make sure port 80/tcp is open at your provider and retry.',
     'nginx_config': 'nginx rejected its configuration.',
     'xray_config_rejected': 'Xray rejected the generated config.',
     'port_busy': 'Port {port}/{proto} is used by "{process}". Stop that service and retry.',
@@ -459,18 +458,17 @@ class EnStrings extends AppStrings {
   Map<String, String> get checkIssueDetails => const {
     'ssh_password':
         'Bots try passwords around the clock. You already sign in with a key, so passwords can be disabled.',
-    'foreign_keys':
-        'The server accepts keys not created by Kitsune: {keys}. If you did not add them, they allow signing in behind your back.',
+    'foreign_keys': 'The server accepts keys not created by Kitsune: {keys}. If you did not add them, they allow signing in behind your back.',
     'firewall': 'Every service on the server is reachable from the internet. UFW will keep only SSH and VPN open.',
-    'open_ports': 'Reachable from the internet: {services}. They will be closed in the firewall and keep working locally.',
+    'open_ports':
+        'Reachable from the internet: {services}. They will be closed in the firewall and keep working locally.',
     'fail2ban': 'Nothing bans addresses that keep guessing SSH credentials.',
     'auto_updates': 'Vulnerability fixes are not installed automatically.',
     'pending_updates': 'Security updates among them: {security}. Installing takes a couple of minutes.',
     'reboot_required': 'Updated system parts take effect after a reboot. The VPN will be down for about a minute.',
     'journald': 'The system remembers who signed in and connected, and when. Retention will be limited to one day.',
     'xray_logs': 'Addresses of the sites you open through the VPN end up in the Xray log.',
-    'hoster_agent':
-        'qemu-guest-agent lets the provider run commands on the server. Disabling it may break password reset in the provider\'s panel.',
+    'hoster_agent': 'qemu-guest-agent lets the provider run commands on the server. Disabling it may break password reset in the provider\'s panel.',
     'time_sync': 'REALITY is sensitive to clock drift: the VPN may fail to connect.',
     'ssh_port': 'Not protection by itself, but it removes scanner noise from the logs. Change it manually.',
     'sudo_users': 'Make sure you know each of them. Kitsune never removes users.',

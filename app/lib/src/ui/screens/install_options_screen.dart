@@ -40,10 +40,7 @@ class _InstallOptionsScreenState extends State<InstallOptionsScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
           children: [
-            ScreenHeader(
-              title: s.options,
-              subtitle: '${s.stepOptions} · ${server?.displayName ?? ''}',
-            ),
+            ScreenHeader(title: s.options, subtitle: '${s.stepOptions} · ${server?.displayName ?? ''}'),
             const SizedBox(height: 18),
             const StepBar(colors: [Palette.accent, Palette.accent]),
             const SizedBox(height: 18),
@@ -220,7 +217,11 @@ class _InstallOptionsScreenState extends State<InstallOptionsScreen> {
   Future<void> _addProfile() async {
     final s = AppStrings.of(context);
     final o = _options!;
-    final values = await _promptFields(title: s.addProfile, note: s.profileNameInvalid, fields: [(s.profileNameLabel, '')]);
+    final values = await _promptFields(
+      title: s.addProfile,
+      note: s.profileNameInvalid,
+      fields: [(s.profileNameLabel, '')],
+    );
     final name = values?[0].trim() ?? '';
     if (!InstallOptions.profileNamePattern.hasMatch(name) || o.clients.contains(name)) return;
     _update(o.copyWith(clients: [...o.clients, name]));

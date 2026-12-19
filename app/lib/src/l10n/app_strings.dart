@@ -13,15 +13,11 @@ abstract class AppStrings {
   static const LocalizationsDelegate<AppStrings> delegate = _AppStringsDelegate();
 
   /// Returns the strings for the closest enclosing [Localizations].
-  static AppStrings of(BuildContext context) =>
-      Localizations.of<AppStrings>(context, AppStrings) ?? const EnStrings();
+  static AppStrings of(BuildContext context) => Localizations.of<AppStrings>(context, AppStrings) ?? const EnStrings();
 
   /// Replaces `{name}` placeholders in [template] with values from [args].
   static String format(String template, Map<String, Object?> args) =>
-      template.replaceAllMapped(
-        RegExp(r'\{(\w+)\}'),
-        (m) => '${args[m.group(1)] ?? m.group(0)}',
-      );
+      template.replaceAllMapped(RegExp(r'\{(\w+)\}'), (m) => '${args[m.group(1)] ?? m.group(0)}');
 
   // General
   String get appName => 'Kitsune';
@@ -238,13 +234,11 @@ class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
   const _AppStringsDelegate();
 
   @override
-  bool isSupported(Locale locale) =>
-      AppStrings.supportedLocales.any((l) => l.languageCode == locale.languageCode);
+  bool isSupported(Locale locale) => AppStrings.supportedLocales.any((l) => l.languageCode == locale.languageCode);
 
   @override
-  Future<AppStrings> load(Locale locale) => SynchronousFuture<AppStrings>(
-    locale.languageCode == 'ru' ? const RuStrings() : const EnStrings(),
-  );
+  Future<AppStrings> load(Locale locale) =>
+      SynchronousFuture<AppStrings>(locale.languageCode == 'ru' ? const RuStrings() : const EnStrings());
 
   @override
   bool shouldReload(_AppStringsDelegate old) => false;

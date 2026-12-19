@@ -125,17 +125,11 @@ class _InstallScreenState extends State<InstallScreen> {
       _connection = connection;
       if (start) {
         await store.put(server.copyWith(status: ServerStatus.installing));
-        await widget.installer.start(
-          connection,
-          options: server.options,
-          sshPort: server.port,
-          skipSteps: _skipSteps,
-        );
+        await widget.installer.start(connection, options: server.options, sshPort: server.port, skipSteps: _skipSteps);
       }
-      _subscription = widget.installer.follow(connection).listen(
-        _onEvent,
-        onError: (Object e) => _onConnectionError(e),
-      );
+      _subscription = widget.installer
+          .follow(connection)
+          .listen(_onEvent, onError: (Object e) => _onConnectionError(e));
     } on Object catch (e) {
       _onConnectionError(e);
     }
@@ -245,7 +239,11 @@ class _InstallScreenState extends State<InstallScreen> {
             if (_failure != null)
               _FailureCard(failure: _failure!, stepTitle: _steps.firstWhere((r) => r.id == _failure!.id).title)
             else if (_connectionError != null)
-              InfoBanner(text: '${s.connectionLostTitle}. ${s.connectionLostText}', icon: Icons.wifi_off, tone: Tone.warning)
+              InfoBanner(
+                text: '${s.connectionLostTitle}. ${s.connectionLostText}',
+                icon: Icons.wifi_off,
+                tone: Tone.warning,
+              )
             else
               _ProgressCard(
                 done: done,
@@ -300,7 +298,11 @@ class _InstallScreenState extends State<InstallScreen> {
     if (failure != null) {
       return [
         Text(s.stepsSaved(done), textAlign: TextAlign.center, style: TextStyles.caption),
-        FilledButton.icon(onPressed: () => _run(start: true), icon: const Icon(Icons.refresh), label: Text(s.retryStep)),
+        FilledButton.icon(
+          onPressed: () => _run(start: true),
+          icon: const Icon(Icons.refresh),
+          label: Text(s.retryStep),
+        ),
         Row(
           children: [
             if (failure.skippable) ...[
@@ -315,7 +317,9 @@ class _InstallScreenState extends State<InstallScreen> {
               ),
               const SizedBox(width: 10),
             ],
-            Expanded(child: OutlinedButton(onPressed: () => _showLog(failure.log), child: Text(s.fullLog))),
+            Expanded(
+              child: OutlinedButton(onPressed: () => _showLog(failure.log), child: Text(s.fullLog)),
+            ),
           ],
         ),
       ];
@@ -328,9 +332,13 @@ class _InstallScreenState extends State<InstallScreen> {
     return [
       Row(
         children: [
-          Expanded(child: OutlinedButton(onPressed: () => _showLog(_log), child: Text(s.detailedLog))),
+          Expanded(
+            child: OutlinedButton(onPressed: () => _showLog(_log), child: Text(s.detailedLog)),
+          ),
           const SizedBox(width: 10),
-          Expanded(child: OutlinedButton(onPressed: () => Navigator.of(context).maybePop(), child: Text(s.minimize))),
+          Expanded(
+            child: OutlinedButton(onPressed: () => Navigator.of(context).maybePop(), child: Text(s.minimize)),
+          ),
         ],
       ),
     ];

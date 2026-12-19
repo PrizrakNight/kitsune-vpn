@@ -156,7 +156,10 @@ class _Feature extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Palette.text)),
+              Text(
+                title,
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Palette.text),
+              ),
               const SizedBox(height: 2),
               Text(text, style: TextStyles.caption),
             ],
@@ -198,8 +201,11 @@ class _ParticlePainter extends CustomPainter {
       final y = size.height * t + _gauss(random) * size.height * 0.08;
       final spread = _gauss(random) * size.width * 0.18 * (0.3 + t);
       final distance = spread.abs() / (size.width * 0.18);
-      dot.color = Color.lerp(Palette.accentSoft, Palette.accent, distance.clamp(0, 1))!
-          .withValues(alpha: (0.85 - distance * 0.5).clamp(0.08, 0.85));
+      dot.color = Color.lerp(
+        Palette.accentSoft,
+        Palette.accent,
+        distance.clamp(0, 1),
+      )!.withValues(alpha: (0.85 - distance * 0.5).clamp(0.08, 0.85));
       canvas.drawCircle(Offset(x + spread, y), 0.6 + random.nextDouble() * 1.3, dot);
     }
 

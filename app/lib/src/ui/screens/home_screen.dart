@@ -85,7 +85,10 @@ class _ServerList extends StatelessWidget {
                   Text(s.privacy.toUpperCase(), style: TextStyles.sectionLabel),
                   const SizedBox(height: 4),
                   Text(s.serverCount(servers.length), style: TextStyles.headline),
-                  Text(s.serverSummary(ready, servers.length - ready), style: TextStyles.caption.copyWith(fontSize: 13)),
+                  Text(
+                    s.serverSummary(ready, servers.length - ready),
+                    style: TextStyles.caption.copyWith(fontSize: 13),
+                  ),
                   const SizedBox(height: 14),
                   Wrap(
                     spacing: 8,
@@ -141,7 +144,9 @@ class _ServerCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text(server.displayName, style: TextStyles.cardTitle, overflow: TextOverflow.ellipsis)),
+              Expanded(
+                child: Text(server.displayName, style: TextStyles.cardTitle, overflow: TextOverflow.ellipsis),
+              ),
               StatusPill(label: statusLabel, tone: tone),
             ],
           ),
@@ -160,7 +165,11 @@ class _ServerCard extends StatelessWidget {
                     onPressed: () => openScreen(context, SecurityScreen(serverId: server.id)),
                     avatar: Icon(Icons.shield_outlined, size: 14, color: toneForScore(score).foreground),
                     label: Text(s.securityScore(score)),
-                    labelStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: toneForScore(score).foreground),
+                    labelStyle: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: toneForScore(score).foreground,
+                    ),
                     backgroundColor: toneForScore(score).background,
                     side: BorderSide.none,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -176,14 +185,20 @@ class _ServerCard extends StatelessWidget {
               const Spacer(),
               if (server.status == ServerStatus.ready && summary != null && summary.clients.isNotEmpty)
                 FilledButton.icon(
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 44), padding: const EdgeInsets.symmetric(horizontal: 16)),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                  ),
                   onPressed: () => _copy(context, summary.clients.first),
                   icon: const Icon(Icons.copy_rounded, size: 16),
                   label: Text(s.copyConfig),
                 )
               else
                 FilledButton(
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 44), padding: const EdgeInsets.symmetric(horizontal: 16)),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                  ),
                   onPressed: () => _continueSetup(context),
                   child: Text(s.continueSetup),
                 ),

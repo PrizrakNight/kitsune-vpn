@@ -20,11 +20,7 @@ class GeneratedKey {
 /// Creates a new unencrypted ed25519 key whose comment marks it as Kitsune's.
 GeneratedKey generateEd25519Key({String comment = 'kitsune@android'}) {
   final signingKey = ed25519.SigningKey.generate();
-  final pair = OpenSSHEd25519KeyPair(
-    signingKey.verifyKey.asTypedList,
-    signingKey.asTypedList,
-    comment,
-  );
+  final pair = OpenSSHEd25519KeyPair(signingKey.verifyKey.asTypedList, signingKey.asTypedList, comment);
   return GeneratedKey(
     privateKeyPem: pair.toPem(),
     publicKeyBody: base64.encode(pair.toPublicKey().encode()),
