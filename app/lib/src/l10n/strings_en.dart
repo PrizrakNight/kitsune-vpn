@@ -307,6 +307,8 @@ class EnStrings extends AppStrings {
   @override
   String get retryingAutomatically => 'Kitsune will retry automatically.';
   @override
+  String retryingNow(String stage) => 'Trying again: $stage';
+  @override
   String get waitingForInstaller => 'Connected. Waiting for the installer…';
   @override
   String get diagnostics => 'Diagnostics';
