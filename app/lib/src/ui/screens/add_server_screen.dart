@@ -10,8 +10,8 @@ import '../../state/server_store.dart';
 import '../../theme/kitsune_theme.dart';
 import '../../theme/palette.dart';
 import '../../util/platform_bridge.dart';
-import '../error_text.dart';
 import '../widgets/common.dart';
+import '../widgets/diagnostics.dart';
 import 'install_options_screen.dart';
 import 'server_screen.dart';
 
@@ -332,7 +332,7 @@ class _AddServerScreenState extends State<AddServerScreen> {
     } on Object catch (e) {
       if (!mounted) return;
       setState(() => _stage = null);
-      showMessage(context, errorText(AppStrings.of(context), e));
+      showError(context, e);
     }
   }
 }

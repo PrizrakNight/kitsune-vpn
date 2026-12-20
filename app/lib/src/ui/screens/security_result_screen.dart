@@ -7,8 +7,8 @@ import '../../services/security_auditor.dart';
 import '../../state/server_store.dart';
 import '../../theme/kitsune_theme.dart';
 import '../../theme/palette.dart';
-import '../error_text.dart';
 import '../widgets/common.dart';
+import '../widgets/diagnostics.dart';
 import '../widgets/visuals.dart';
 
 /// Score before and after the fix wizard, with undo for each applied fix.
@@ -50,7 +50,7 @@ class _SecurityResultScreenState extends State<SecurityResultScreen> {
       await store.put(server.copyWith(securityScore: report.score));
       if (mounted) setState(() => _scoreAfter = report.score);
     } on Object catch (e) {
-      if (mounted) showMessage(context, errorText(AppStrings.of(context), e));
+      if (mounted) showError(context, e);
     }
   }
 
@@ -70,7 +70,7 @@ class _SecurityResultScreenState extends State<SecurityResultScreen> {
         showMessage(context, s.fixResult(result));
       }
     } on Object catch (e) {
-      if (mounted) showMessage(context, errorText(s, e));
+      if (mounted) showError(context, e);
     } finally {
       if (mounted) setState(() => _undoing.remove(check.id));
     }

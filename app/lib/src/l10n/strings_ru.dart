@@ -1,3 +1,4 @@
+import '../services/connection_probe.dart';
 import 'app_strings.dart';
 
 /// Russian strings.
@@ -157,11 +158,34 @@ class RuStrings extends AppStrings {
   String get invalidPort => 'Порт от 1 до 65535';
 
   @override
-  String get errUnreachable => 'Сервер не отвечает. Проверьте адрес и порт.';
+  String get errNoNetwork => 'На телефоне нет интернета. Проверьте Wi-Fi или мобильные данные.';
   @override
-  String get errTimeout => 'Время ожидания подключения истекло.';
+  String get errHostNotFound => 'Сервер не найден: адрес не существует. Проверьте, нет ли опечатки.';
   @override
-  String get errAuthFailed => 'Не удалось войти: неверный пользователь, пароль или ключ.';
+  String get errRefused =>
+      'Сервер работает, но отклоняет SSH-подключения на этом порту. Проверьте номер порта, или SSH на сервере не запущен.';
+  @override
+  String get errSshBlocked =>
+      'Сервер работает, но его SSH-порт не отвечает. Скорее всего, мешает файрвол или временный бан вашего IP в fail2ban после неудачных входов. Попробуйте другую сеть или подождите 30 минут.';
+  @override
+  String get errNoBanner =>
+      'Сервер принимает соединение, но SSH не отвечает: вероятно, сервер перегружен или SSH завис. Подождите несколько минут или перезагрузите сервер в панели хостера.';
+  @override
+  String get errNotSsh => 'На этом порту отвечает не SSH. Проверьте номер порта.';
+  @override
+  String get errPasswordRejected =>
+      'Сервер отклонил пароль. Проверьте пароль и имя пользователя; также вход по паролю может быть отключён на сервере.';
+  @override
+  String get errCommandTimeout => 'Сервер слишком долго не отвечал на команду — возможно, он перегружен.';
+  @override
+  String get errUnreachable =>
+      'Сервер не отвечает ни на одном порту: он выключен, завис или указан неверный IP. Проверьте сервер в панели хостера.';
+  @override
+  String get errTimeout =>
+      'SSH начал отвечать, но не завершил вход — сервер, вероятно, перегружен. Подождите несколько минут и повторите.';
+  @override
+  String get errAuthFailed =>
+      'Сервер не принял ключ этого телефона: ключ удалён с сервера или неверное имя пользователя.';
   @override
   String get errKeyInvalid => 'Не удалось прочитать приватный ключ. Проверьте текст и пароль ключа.';
   @override
@@ -173,7 +197,7 @@ class RuStrings extends AppStrings {
   String get errKeyRejected =>
       'Ключ установлен, но сервер его не принимает. Проверьте, что вход по ключам включён в sshd.';
   @override
-  String get errConnectionLost => 'Связь с сервером потеряна.';
+  String get errConnectionLost => 'Связь оборвалась. Kitsune переподключится, когда сервер снова ответит.';
 
   @override
   String get options => 'Параметры';
@@ -269,6 +293,32 @@ class RuStrings extends AppStrings {
   @override
   String get restartInstallConfirm =>
       'Текущий запуск будет остановлен и начнётся заново. Пройденные шаги повторятся быстро, ключи и конфиги сохранятся.';
+  @override
+  String connectStage(ConnectStage stage) => switch (stage) {
+    ConnectStage.resolve => 'Ищем сервер…',
+    ConnectStage.tcp => 'Открываем соединение…',
+    ConnectStage.banner => 'Ждём ответа SSH…',
+    ConnectStage.handshake => 'Обмениваемся ключами шифрования…',
+    ConnectStage.auth => 'Входим по ключу…',
+    ConnectStage.ready => 'Подключено',
+  };
+  @override
+  String connectStageName(ConnectStage stage) => switch (stage) {
+    ConnectStage.resolve => 'Поиск адреса',
+    ConnectStage.tcp => 'Соединение с портом',
+    ConnectStage.banner => 'Ответ SSH',
+    ConnectStage.handshake => 'Обмен ключами',
+    ConnectStage.auth => 'Вход',
+    ConnectStage.ready => 'Готово',
+  };
+  @override
+  String get retryingAutomatically => 'Kitsune повторит попытку автоматически.';
+  @override
+  String get waitingForInstaller => 'Подключено. Ждём данных от установщика…';
+  @override
+  String get diagnostics => 'Диагностика';
+  @override
+  String get diagnosticsNote => 'Каждый этап подключения к серверу и сколько он занял.';
   @override
   String get installerStopped => 'Установщик остановился, не закончив. Запустите снова: пройденные шаги сохранятся.';
   @override

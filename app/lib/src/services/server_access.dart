@@ -14,12 +14,13 @@ class ServerAccess {
   const ServerAccess();
 
   /// Connects to [server] with its stored key and verifies its host key.
-  Future<SshConnection> connect(Server server) => SshConnection.open(
+  Future<SshConnection> connect(Server server, {void Function(ConnectStage stage)? onStage}) => SshConnection.open(
     host: server.host,
     port: server.port,
     username: server.username,
     auth: KeyAuth(server.privateKeyPem, passphrase: server.keyPassphrase),
     expectedFingerprint: server.hostKeyFingerprint,
+    onStage: onStage,
   );
 
   /// Signs in with a password once, installs a new device key and verifies it.

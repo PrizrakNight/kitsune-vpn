@@ -11,8 +11,8 @@ import '../../services/server_access.dart';
 import '../../state/server_store.dart';
 import '../../theme/kitsune_theme.dart';
 import '../../theme/palette.dart';
-import '../error_text.dart';
 import '../widgets/common.dart';
+import '../widgets/diagnostics.dart';
 import 'client_sheets.dart';
 import 'install_options_screen.dart';
 import 'security_screen.dart';
@@ -55,7 +55,7 @@ class _ServerScreenState extends State<ServerScreen> {
       final summary = await widget.clients.list(server);
       await store.put(server.copyWith(summary: summary));
     } on Object catch (e) {
-      if (mounted) showMessage(context, errorText(AppStrings.of(context), e));
+      if (mounted) showError(context, e);
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }

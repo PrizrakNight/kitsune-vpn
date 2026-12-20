@@ -12,6 +12,7 @@ import '../../util/platform_bridge.dart';
 import '../config_text.dart';
 import '../error_text.dart';
 import '../widgets/common.dart';
+import '../widgets/diagnostics.dart';
 import '../widgets/visuals.dart';
 
 /// "No expiry", "Until 25 Dec 2026" or "Expired" for [client].
@@ -169,7 +170,7 @@ class _ClientSheetState extends State<ClientSheet> {
     } on Object catch (e) {
       if (mounted) {
         setState(() => _revoking = false);
-        showMessage(context, errorText(s, e));
+        showError(context, e);
       }
     }
   }
@@ -302,7 +303,7 @@ class _AddClientSheetState extends State<AddClientSheet> {
     } on Object catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      showMessage(context, errorText(AppStrings.of(context), e));
+      showError(context, e);
     }
   }
 }

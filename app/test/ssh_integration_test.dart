@@ -60,10 +60,21 @@ void main() {
     }, skip: skip);
   }
 
-  test('a wrong password is reported as an authentication failure', () async {
+  test('a wrong password is reported as a rejected password', () async {
     await expectLater(
       access.addWithPassword(host: host, port: port, username: 'root', password: 'wrong-password'),
-      throwsA(isA<SshException>().having((e) => e.failure, 'failure', SshFailure.authFailed)),
+      throwsA(isA<SshException>().having((e) => e.failure, 'failure', SshFailure.passwordRejected)),
+    );
+  }, skip: skip);
+
+  test('a closed port is reported as refused, with diagnostics', () async {
+    await expectLater(
+      access.addWithPassword(host: host, port: 1, username: 'root', password: password),
+      throwsA(
+        isA<SshException>()
+            .having((e) => e.failure, 'failure', SshFailure.refused)
+            .having((e) => e.stages.map((s) => s.stage), 'stages', [ConnectStage.resolve, ConnectStage.tcp]),
+      ),
     );
   }, skip: skip);
 
