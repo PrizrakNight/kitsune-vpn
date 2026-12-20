@@ -150,6 +150,7 @@ abstract class AppStrings {
   String get fullLog;
   String get optionalStep;
   String get reconnecting;
+  String get installerStopped;
   String get connectionLostTitle;
   String get connectionLostText;
   Map<String, String> get stepTitles;
@@ -213,6 +214,7 @@ abstract class AppStrings {
   String get checkedNow;
   String get checkAgain;
   String get auditing;
+  String checksDone(int count);
   String get riskLow;
   String get riskMedium;
   String get riskHigh;

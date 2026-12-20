@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_strings.dart';
@@ -7,6 +9,7 @@ import '../../services/security_auditor.dart';
 import '../../state/server_store.dart';
 import '../../theme/kitsune_theme.dart';
 import '../../theme/palette.dart';
+import '../../util/platform_bridge.dart';
 import '../error_text.dart';
 import '../widgets/common.dart';
 import 'security_result_screen.dart';
@@ -36,6 +39,7 @@ class _FixWizardScreenState extends State<FixWizardScreen> {
   int _index = 0;
   _Phase _phase = _Phase.idle;
   String _resultText = '';
+  bool _reconnecting = false;
 
   SecurityCheck get _current => _issues[_index];
   bool get _isLast => _index == _issues.length - 1;
@@ -44,9 +48,17 @@ class _FixWizardScreenState extends State<FixWizardScreen> {
     final s = AppStrings.of(context);
     final server = StoreScope.read(context).byId(widget.serverId);
     if (server == null) return;
+    final check = _current;
     setState(() => _phase = _Phase.applying);
+    unawaited(showBackgroundTask(title: s.fixing, text: s.checkTitle(check)));
     try {
-      final result = await widget.auditor.apply(server, _current.id);
+      final result = await widget.auditor.apply(
+        server,
+        check.id,
+        onReconnecting: (value) {
+          if (mounted) setState(() => _reconnecting = value);
+        },
+      );
       if (!mounted) return;
       setState(() {
         _phase = result.ok ? _Phase.applied : _Phase.failed;
@@ -59,7 +71,16 @@ class _FixWizardScreenState extends State<FixWizardScreen> {
         _phase = _Phase.failed;
         _resultText = errorText(s, e);
       });
+    } finally {
+      unawaited(stopBackgroundTask());
+      if (mounted) setState(() => _reconnecting = false);
     }
+  }
+
+  @override
+  void dispose() {
+    if (_phase == _Phase.applying) unawaited(stopBackgroundTask());
+    super.dispose();
   }
 
   void _next() {
@@ -128,7 +149,16 @@ class _FixWizardScreenState extends State<FixWizardScreen> {
                   children: [
                     const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
                     const SizedBox(width: 12),
-                    Text(check.risky ? s.verifyingAccess : s.applying),
+                    Flexible(
+                      child: Text(
+                        _reconnecting
+                            ? s.reconnecting
+                            : check.risky
+                            ? s.verifyingAccess
+                            : s.applying,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ],
                 ),
               ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_strings.dart';
@@ -24,6 +26,14 @@ class SecurityScreen extends StatefulWidget {
 }
 
 class _SecurityScreenState extends State<SecurityScreen> {
+  /// Pause between checks appearing on screen, so they come in one by one.
+  static const Duration _revealInterval = Duration(milliseconds: 140);
+
+  final List<SecurityCheck> _shown = [];
+  final List<SecurityCheck> _queue = [];
+  StreamSubscription<AuditEvent>? _subscription;
+  Timer? _revealTimer;
+  SecurityReport? _pendingReport;
   SecurityReport? _report;
   String? _error;
   bool _loading = false;
@@ -34,22 +44,66 @@ class _SecurityScreenState extends State<SecurityScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _audit());
   }
 
+  @override
+  void dispose() {
+    unawaited(_subscription?.cancel());
+    _revealTimer?.cancel();
+    super.dispose();
+  }
+
   Future<void> _audit() async {
     final store = StoreScope.read(context);
     final server = store.byId(widget.serverId);
-    if (server == null) return;
+    if (server == null || _loading) return;
+    await _subscription?.cancel();
+    _revealTimer?.cancel();
     setState(() {
       _loading = true;
       _error = null;
+      _report = null;
+      _pendingReport = null;
+      _shown.clear();
+      _queue.clear();
     });
-    try {
-      final report = await widget.auditor.audit(server);
-      await store.put(server.copyWith(securityScore: report.score));
-      if (mounted) setState(() => _report = report);
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = errorText(AppStrings.of(context), e));
-    } finally {
-      if (mounted) setState(() => _loading = false);
+    _revealTimer = Timer.periodic(_revealInterval, (_) => _revealNext());
+    final done = Completer<void>();
+    _subscription = widget.auditor.auditStream(server).listen(
+      (event) async {
+        switch (event) {
+          case AuditCheckFound(:final check):
+            _queue.add(check);
+          case AuditFinished(:final report):
+            _pendingReport = report;
+            await store.put(server.copyWith(securityScore: report.score));
+        }
+      },
+      onError: (Object e) {
+        _revealTimer?.cancel();
+        if (mounted) {
+          setState(() {
+            _loading = false;
+            _error = errorText(AppStrings.of(context), e);
+          });
+        }
+        if (!done.isCompleted) done.complete();
+      },
+      onDone: () {
+        if (!done.isCompleted) done.complete();
+      },
+    );
+    return done.future;
+  }
+
+  void _revealNext() {
+    if (!mounted) return;
+    if (_queue.isNotEmpty) {
+      setState(() => _shown.add(_queue.removeAt(0)));
+    } else if (_pendingReport != null) {
+      _revealTimer?.cancel();
+      setState(() {
+        _report = _pendingReport;
+        _loading = false;
+      });
     }
   }
 
@@ -58,6 +112,8 @@ class _SecurityScreenState extends State<SecurityScreen> {
     final s = AppStrings.of(context);
     final server = StoreScope.of(context).byId(widget.serverId);
     final report = _report;
+    final issues = report?.issues ?? _shown.where((c) => c.isIssue).toList();
+    final passed = report?.passed ?? _shown.where((c) => !c.isIssue).toList();
 
     return Scaffold(
       body: SafeArea(
@@ -68,7 +124,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
             children: [
               ScreenHeader(
                 title: s.security,
-                subtitle: '${server?.displayName ?? ''}${report != null && !_loading ? ' · ${s.checkedNow}' : ''}',
+                subtitle: '${server?.displayName ?? ''}${report != null ? ' · ${s.checkedNow}' : ''}',
                 trailing: IconButton(
                   tooltip: s.checkAgain,
                   onPressed: _loading ? null : _audit,
@@ -76,12 +132,40 @@ class _SecurityScreenState extends State<SecurityScreen> {
                 ),
               ),
               const SizedBox(height: 18),
-              if (_loading && report == null)
-                _Loading(text: s.auditing)
-              else if (_error != null && report == null)
-                InfoBanner(text: _error!, icon: Icons.error_outline, tone: Tone.danger)
-              else if (report != null)
-                ..._reportView(s, report),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 400),
+                child: report != null
+                    ? _ScoreCard(key: const ValueKey('score'), report: report)
+                    : _error != null
+                    ? InfoBanner(text: _error!, icon: Icons.error_outline, tone: Tone.danger)
+                    : _ScanningCard(key: const ValueKey('scan'), found: _shown.length),
+              ),
+              const SizedBox(height: 18),
+              if (report != null && issues.isEmpty)
+                InfoBanner(text: s.allGood, icon: Icons.verified_user_outlined, tone: Tone.success),
+              if (issues.isNotEmpty) ...[
+                SectionLabel(s.needsFixing),
+                const SizedBox(height: 8),
+                for (final check in issues)
+                  AppearIn(
+                    key: ValueKey('issue-${check.id}'),
+                    child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _IssueCard(check: check)),
+                  ),
+              ],
+              if (passed.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                SectionLabel(s.passedSummary(passed.length)),
+                const SizedBox(height: 8),
+                KCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  child: Column(
+                    children: [
+                      for (final check in passed)
+                        AppearIn(key: ValueKey('ok-${check.id}'), child: _PassedRow(check: check)),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -91,7 +175,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
           : BottomActions(
               children: [
                 FilledButton.icon(
-                  onPressed: report.fixable.isEmpty || _loading
+                  onPressed: report.fixable.isEmpty
                       ? null
                       : () => openScreen(context, FixWizardScreen(serverId: widget.serverId, report: report)),
                   icon: const Icon(Icons.auto_fix_high),
@@ -101,75 +185,115 @@ class _SecurityScreenState extends State<SecurityScreen> {
             ),
     );
   }
+}
 
-  List<Widget> _reportView(AppStrings s, SecurityReport report) {
+class _ScoreCard extends StatelessWidget {
+  const _ScoreCard({super.key, required this.report});
+
+  final SecurityReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final tone = toneForScore(report.score);
     final issues = report.issues;
     final tips = issues.where((c) => c.isTip).length;
-    final passed = report.passed;
-    return [
-      KCard(
-        padding: const EdgeInsets.all(18),
-        child: Row(
-          children: [
-            ScoreRing(value: report.score / 100, color: tone.dot, label: '${report.score}', caption: '/ 100'),
-            const SizedBox(width: 18),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  StatusPill(
-                    label: switch (tone) {
-                      Tone.success => s.riskLow,
-                      Tone.warning => s.riskMedium,
-                      _ => s.riskHigh,
-                    },
-                    tone: tone,
-                  ),
-                  const SizedBox(height: 10),
-                  Text(s.issuesSummary(issues.length - tips, tips), style: TextStyles.body),
-                  const SizedBox(height: 4),
-                  Text(s.passedSummary(passed.length), style: TextStyles.caption),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 18),
-      if (issues.isEmpty)
-        InfoBanner(text: s.allGood, icon: Icons.verified_user_outlined, tone: Tone.success)
-      else ...[
-        SectionLabel(s.needsFixing),
-        const SizedBox(height: 8),
-        for (final check in issues) ...[_IssueCard(check: check), const SizedBox(height: 10)],
-      ],
-      if (passed.isNotEmpty) ...[
-        const SizedBox(height: 8),
-        SectionLabel(s.passedSummary(passed.length)),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final check in passed)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(color: Palette.surface, borderRadius: BorderRadius.circular(10)),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.check, size: 14, color: Palette.success),
-                    const SizedBox(width: 6),
-                    Text(s.checkTitle(check), style: const TextStyle(fontSize: 12.5, color: Palette.textSecondary)),
-                  ],
+    return KCard(
+      padding: const EdgeInsets.all(18),
+      child: Row(
+        children: [
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: report.score / 100),
+            duration: const Duration(milliseconds: 900),
+            curve: Curves.easeOutCubic,
+            builder: (context, value, _) =>
+                ScoreRing(value: value, color: tone.dot, label: '${(value * 100).round()}', caption: '/ 100'),
+          ),
+          const SizedBox(width: 18),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                StatusPill(
+                  label: switch (tone) {
+                    Tone.success => s.riskLow,
+                    Tone.warning => s.riskMedium,
+                    _ => s.riskHigh,
+                  },
+                  tone: tone,
                 ),
-              ),
-          ],
+                const SizedBox(height: 10),
+                Text(s.issuesSummary(issues.length - tips, tips), style: TextStyles.body),
+                const SizedBox(height: 4),
+                Text(s.passedSummary(report.passed.length), style: TextStyles.caption),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScanningCard extends StatelessWidget {
+  const _ScanningCard({super.key, required this.found});
+
+  final int found;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    return KCard(
+      padding: const EdgeInsets.all(18),
+      child: Row(
+        children: [
+          const SizedBox.square(
+            dimension: 44,
+            child: CircularProgressIndicator(strokeWidth: 3, color: Palette.glow),
+          ),
+          const SizedBox(width: 18),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.auditing, style: TextStyles.cardTitle),
+                const SizedBox(height: 4),
+                Text(s.checksDone(found), style: TextStyles.caption),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PassedRow extends StatelessWidget {
+  const _PassedRow({required this.check});
+
+  final SecurityCheck check;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(color: Tone.success.background, borderRadius: BorderRadius.circular(11)),
+          child: const Icon(Icons.verified_user_outlined, size: 20, color: Palette.success),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Text(
+            AppStrings.of(context).checkTitle(check),
+            style: TextStyles.body.copyWith(fontSize: 15, color: Palette.text),
+          ),
         ),
       ],
-    ];
-  }
+    ),
+  );
 }
 
 class _IssueCard extends StatelessWidget {
@@ -220,22 +344,4 @@ class _IssueCard extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Loading extends StatelessWidget {
-  const _Loading({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 60),
-    child: Column(
-      children: [
-        const CircularProgressIndicator(color: Palette.glow),
-        const SizedBox(height: 18),
-        Text(text, style: TextStyles.caption),
-      ],
-    ),
-  );
 }

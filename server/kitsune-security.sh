@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Kitsune VPS security audit and fixes. All output is JSON (see PROTOCOL.md).
 #
-#   kitsune-security.sh audit          score and list of checks
+#   kitsune-security.sh audit          score and list of checks; with STREAM=1 each check is also printed as found
 #   kitsune-security.sh apply <id>     apply a fix; risky fixes arm an automatic rollback in 90 s
+#   kitsune-security.sh start <id>     run "apply" in the background, so a dropped SSH session cannot stop it
+#   kitsune-security.sh status <id>    state and result of a fix run with "start"
 #   kitsune-security.sh confirm <id>   the client still has access: cancel the pending rollback
 #   kitsune-security.sh undo <id>      roll a fix back manually
 #
@@ -13,7 +15,7 @@ export LC_ALL=C DEBIAN_FRONTEND=noninteractive
 CMD="${1:-audit}"; ID="${2:-}"
 STATE=/var/lib/kitsune
 ROLLBACK_SEC="${ROLLBACK_SEC:-90}"
-: "${TRUSTED_KEYS:=}"
+: "${TRUSTED_KEYS:=}" "${STREAM:=0}"
 mkdir -p "$STATE/backup"; chmod 700 "$STATE"
 
 [[ $EUID -eq 0 ]] || { echo '{"ok":false,"code":"not_root","error":"Root privileges are required"}'; exit 1; }
@@ -27,7 +29,11 @@ kv_json() { local a="" kv; for kv in "$@"; do a+="${a:+,}$(jstr "${kv%%=*}"):$(j
 # The app localizes by id + status + args; title/detail are the English fallback.
 add() {
   local id="$1" st="$2" sev="$3" area="$4" fx="$5" rk="$6" title="$7" detail="$8"; shift 8
-  CHECKS+=("{\"id\":$(jstr "$id"),\"status\":$(jstr "$st"),\"severity\":$(jstr "$sev"),\"area\":$(jstr "$area"),\"fixable\":$([[ "$fx" == 1 ]] && echo true || echo false),\"risky\":$([[ "$rk" == 1 ]] && echo true || echo false),\"title\":$(jstr "$title"),\"detail\":$(jstr "$detail"),\"args\":$(kv_json "$@")}")
+  local check
+  check="{\"id\":$(jstr "$id"),\"status\":$(jstr "$st"),\"severity\":$(jstr "$sev"),\"area\":$(jstr "$area"),\"fixable\":$([[ "$fx" == 1 ]] && echo true || echo false),\"risky\":$([[ "$rk" == 1 ]] && echo true || echo false),\"title\":$(jstr "$title"),\"detail\":$(jstr "$detail"),\"args\":$(kv_json "$@")}"
+  CHECKS+=("$check")
+  [[ "$STREAM" == 1 ]] && printf '{"check":%s}\n' "$check"
+  return 0
 }
 # out_ok <code> <english message> [needs_confirm] [rollback_in] [key=value ...]
 out_ok() {
@@ -35,6 +41,9 @@ out_ok() {
   printf '{"ok":true,"id":%s,"code":%s,"message":%s,"needs_confirm":%s,"rollback_in":%s,"args":%s}\n' "$(jstr "$ID")" "$(jstr "$code")" "$(jstr "$m")" "$nc" "$rb" "$(kv_json "$@")"
 }
 out_fail() { printf '{"ok":false,"id":%s,"code":%s,"error":%s}\n' "$(jstr "$ID")" "$(jstr "$1")" "$(jstr "$2")"; exit 1; }
+
+JOBS="$STATE/jobs"
+job_running() { local p; p="$(cat "$JOBS/$ID.pid" 2>/dev/null)" && [[ -n "$p" && -d "/proc/$p" ]]; }
 
 # ---------------------------------------------------------------- facts
 SSHD=$(command -v sshd || echo /usr/sbin/sshd)
@@ -244,7 +253,7 @@ fix_foreign_keys() {
 }
 
 fw_base() {  # enable UFW keeping SSH and VPN open
-  have ufw || apt-get install -y -qq ufw >/dev/null 2>&1 || out_fail install_failed "Failed to install ufw." 
+  have ufw || apt-get -o DPkg::Lock::Timeout=600 install -y -qq ufw >/dev/null 2>&1 || out_fail install_failed "Failed to install ufw." 
   ufw allow "$SSH_PORT/tcp" >/dev/null
   ufw allow 443/tcp >/dev/null
   hy_active && ufw allow 443/udp >/dev/null
@@ -267,7 +276,7 @@ fix_open_ports() {
   out_ok ports_closed "Closed in the firewall: $(awk '{print $1}' <<<"$ep" | paste -sd ' ')." true "$ROLLBACK_SEC" ports="$(awk '{print $1}' <<<"$ep" | paste -sd ' ')"
 }
 fix_fail2ban() {
-  apt-get install -y -qq fail2ban python3-systemd >/dev/null 2>&1 || out_fail install_failed "Failed to install fail2ban."
+  apt-get -o DPkg::Lock::Timeout=600 install -y -qq fail2ban python3-systemd >/dev/null 2>&1 || out_fail install_failed "Failed to install fail2ban."
   mkdir -p /etc/fail2ban/jail.d
   printf '[sshd]\nenabled = true\nbackend = systemd\nport = %s\nmaxretry = 5\nbantime = 1h\n' "$SSH_PORT" >/etc/fail2ban/jail.d/kitsune.local
   rb "systemctl disable --now fail2ban >/dev/null 2>&1 || true"; end_rb
@@ -275,7 +284,7 @@ fix_fail2ban() {
   out_ok fail2ban_on "fail2ban enabled: 5 failed attempts ban the IP for an hour."
 }
 fix_auto_updates() {
-  apt-get install -y -qq unattended-upgrades >/dev/null 2>&1 || out_fail install_failed "Failed to install unattended-upgrades."
+  apt-get -o DPkg::Lock::Timeout=600 install -y -qq unattended-upgrades >/dev/null 2>&1 || out_fail install_failed "Failed to install unattended-upgrades."
   local f=/etc/apt/apt.conf.d/20auto-upgrades
   [[ -f "$f" ]] && { cp -p "$f" "$STATE/backup/$ID/"; rb "cp -p '$STATE/backup/$ID/20auto-upgrades' '$f'"; } || rb "rm -f '$f'"
   end_rb
@@ -284,8 +293,11 @@ fix_auto_updates() {
 }
 fix_pending_updates() {
   end_rb
-  apt-get update -qq >/dev/null 2>&1
-  apt-get -y -qq -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade >/dev/null 2>&1 || out_fail upgrade_failed "The upgrade failed."
+  local apt=(-o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
+  dpkg --configure -a --force-confdef --force-confold >&2 || true
+  apt-get "${apt[@]}" update -qq >&2
+  apt-get "${apt[@]}" -y -f install >&2 || true
+  apt-get "${apt[@]}" -y upgrade >&2 || out_fail upgrade_failed "The upgrade failed."
   out_ok updated "Updates installed$([[ -f /var/run/reboot-required ]] && echo '; a reboot is required')." false 0 reboot="$([[ -f /var/run/reboot-required ]] && echo 1 || echo 0)"
 }
 fix_reboot_required() {
@@ -320,7 +332,7 @@ fix_hoster_agent() {
 }
 fix_time_sync() {
   end_rb
-  timedatectl set-ntp true >/dev/null 2>&1 || apt-get install -y -qq systemd-timesyncd >/dev/null 2>&1
+  timedatectl set-ntp true >/dev/null 2>&1 || apt-get -o DPkg::Lock::Timeout=600 install -y -qq systemd-timesyncd >/dev/null 2>&1
   timedatectl set-ntp true >/dev/null 2>&1 || out_fail ntp_failed "Failed to enable time synchronization."
   out_ok ntp_on "Time synchronization enabled."
 }
@@ -353,6 +365,22 @@ case "$CMD" in
   apply)
     [[ "$ID" =~ ^[a-z_]+$ ]] && declare -F "fix_$ID" >/dev/null || out_fail unknown_fix "Unknown fix: $ID"
     begin_fix; "fix_$ID" ;;
+  start)
+    [[ "$ID" =~ ^[a-z_]+$ ]] && declare -F "fix_$ID" >/dev/null || out_fail unknown_fix "Unknown fix: $ID"
+    job_running && out_fail busy "This fix is already running."
+    mkdir -p "$JOBS"; chmod 700 "$JOBS"
+    install -m 700 "$(readlink -f "${BASH_SOURCE[0]}")" "$JOBS/$ID.sh"
+    rm -f "$JOBS/$ID.out" "$JOBS/$ID.log"
+    setsid nohup env TRUSTED_KEYS="$TRUSTED_KEYS" ROLLBACK_SEC="$ROLLBACK_SEC" \
+      /bin/bash "$JOBS/$ID.sh" apply "$ID" >"$JOBS/$ID.out" 2>"$JOBS/$ID.log" </dev/null &
+    echo $! >"$JOBS/$ID.pid"
+    printf '{"ok":true,"id":%s,"state":"running"}\n' "$(jstr "$ID")" ;;
+  status)
+    [[ "$ID" =~ ^[a-z_]+$ ]] || out_fail bad_id "Invalid id"
+    if job_running; then printf '{"ok":true,"id":%s,"state":"running"}\n' "$(jstr "$ID")"
+    elif [[ -s "$JOBS/$ID.out" ]] && result="$(grep '^{' "$JOBS/$ID.out" | tail -n1)" && [[ -n "$result" ]]; then
+      printf '{"ok":true,"id":%s,"state":"done","result":%s}\n' "$(jstr "$ID")" "$result"
+    else printf '{"ok":true,"id":%s,"state":"unknown"}\n' "$(jstr "$ID")"; fi ;;
   confirm)
     [[ "$ID" =~ ^[a-z_]+$ ]] || out_fail bad_id "Invalid id"
     rm -f "$STATE/pending-$ID"

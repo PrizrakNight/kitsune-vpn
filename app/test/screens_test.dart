@@ -65,7 +65,16 @@ class _FakeAuditor extends SecurityAuditor {
   Future<SecurityReport> audit(Server server) async => _report;
 
   @override
-  Future<FixResult> apply(Server server, String id) async => _fixResult;
+  Stream<AuditEvent> auditStream(Server server) async* {
+    for (final check in _report.checks) {
+      yield AuditCheckFound(check);
+    }
+    yield AuditFinished(_report);
+  }
+
+  @override
+  Future<FixResult> apply(Server server, String id, {void Function(bool reconnecting)? onReconnecting}) async =>
+      _fixResult;
 
   @override
   Future<FixResult> undo(Server server, String id) async => _fixResult;
@@ -303,9 +312,11 @@ void main() {
           locale: locale,
           servers: _servers,
         );
-        await tester.pump();
+        await tester.pump(const Duration(seconds: 2));
+        final security = AppStrings.of(tester.element(find.byType(SecurityScreen)));
+        expect(find.text(security.fixIssues(2)), findsOneWidget);
         await tester.drag(find.byType(Scrollable).first, const Offset(0, -1500));
-        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
 
         await _pump(
           tester,

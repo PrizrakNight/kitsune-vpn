@@ -45,6 +45,9 @@ class Installer {
   }
 
   /// Streams installation events until the installer finishes or fails.
+  ///
+  /// Throws [SshException] when the connection drops while the installer keeps running, and
+  /// yields [InstallInterrupted] when the installer stopped without finishing.
   Stream<InstallEvent> follow(SshConnection connection) async* {
     const command =
         'cd ${RemoteScripts.workDir} && (tail -n +1 -F $_events 2>/dev/null & T=\$!; '
@@ -57,6 +60,7 @@ class Installer {
       yield event;
       if (event is InstallFinished || event is StepFailed) return;
     }
+    if (await isRunning(connection)) throw const SshException(SshFailure.connectionLost);
     yield const InstallInterrupted();
   }
 }

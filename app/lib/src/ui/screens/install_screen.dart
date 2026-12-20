@@ -14,6 +14,7 @@ import '../../services/ssh_client.dart';
 import '../../state/server_store.dart';
 import '../../theme/kitsune_theme.dart';
 import '../../theme/palette.dart';
+import '../../util/platform_bridge.dart';
 import '../error_text.dart';
 import '../widgets/common.dart';
 import '../widgets/visuals.dart';
@@ -49,7 +50,7 @@ class _StepRow {
   int? seconds;
 }
 
-class _InstallScreenState extends State<InstallScreen> {
+class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserver {
   static const int _maxLogLines = 300;
 
   final Stopwatch _clock = Stopwatch();
@@ -64,12 +65,18 @@ class _InstallScreenState extends State<InstallScreen> {
   StepFailed? _failure;
   String? _connectionError;
   bool _finished = false;
+  bool _installerStopped = false;
+
+  /// Set while waiting to re-attach to an installer that keeps running on the server.
+  Timer? _reconnectTimer;
+  int _reconnectAttempts = 0;
 
   Server? get _server => StoreScope.read(context).byId(widget.serverId);
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && _clock.isRunning) setState(() {});
     });
@@ -78,10 +85,22 @@ class _InstallScreenState extends State<InstallScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _reconnectTimer?.cancel();
+    unawaited(stopBackgroundTask());
     _ticker?.cancel();
     unawaited(_subscription?.cancel());
     _connection?.close();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _reconnectTimer != null) {
+      _reconnectTimer?.cancel();
+      _reconnectTimer = null;
+      unawaited(_run(start: false));
+    }
   }
 
   List<_StepRow> _expectedSteps(InstallOptions options) {
@@ -107,10 +126,13 @@ class _InstallScreenState extends State<InstallScreen> {
     final server = _server;
     if (server == null) return;
     final store = StoreScope.read(context);
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
     setState(() {
       _steps = _expectedSteps(server.options);
       _failure = null;
       _connectionError = null;
+      _installerStopped = false;
       _activity = '';
       _log.clear();
     });
@@ -130,15 +152,42 @@ class _InstallScreenState extends State<InstallScreen> {
       _subscription = widget.installer
           .follow(connection)
           .listen(_onEvent, onError: (Object e) => _onConnectionError(e));
+      _updateNotification();
     } on Object catch (e) {
       _onConnectionError(e);
     }
   }
 
+  /// Shows [error]; while the installer may still be running, keeps re-attaching to it.
   void _onConnectionError(Object error) {
     if (!mounted) return;
     _clock.stop();
     setState(() => _connectionError = errorText(AppStrings.of(context), error));
+    final transient = error is SshException &&
+        const {SshFailure.connectionLost, SshFailure.unreachable, SshFailure.timeout}.contains(error.failure);
+    if (!transient) {
+      unawaited(stopBackgroundTask());
+      return;
+    }
+    final seconds = [2, 4, 8, 15, 30][_reconnectAttempts.clamp(0, 4)];
+    _reconnectAttempts++;
+    _reconnectTimer = Timer(Duration(seconds: seconds), () => _run(start: false));
+  }
+
+  /// Mirrors the current step in the notification shown while the app is in the background.
+  void _updateNotification() {
+    if (!mounted || _finished || _failure != null) return;
+    final s = AppStrings.of(context);
+    final total = _steps.length;
+    final current = _steps.where((r) => r.status == StepStatus.running).firstOrNull;
+    final done = _steps.where((r) => r.status == StepStatus.done || r.status == StepStatus.skipped).length;
+    unawaited(
+      showBackgroundTask(
+        title: '${s.installing} · ${_server?.displayName ?? ''}',
+        text: current == null ? s.connecting : '${s.stepOf(_steps.indexOf(current) + 1, total)} · ${current.title}',
+        progress: total == 0 ? null : done / total,
+      ),
+    );
   }
 
   _StepRow _rowFor(String id, String title) {
@@ -156,10 +205,12 @@ class _InstallScreenState extends State<InstallScreen> {
     final store = StoreScope.read(context);
     switch (event) {
       case StepStarted(:final id, :final title):
+        _reconnectAttempts = 0;
         setState(() {
           _rowFor(id, s.stepTitle(id, title)).status = StepStatus.running;
           _activity = '';
         });
+        _updateNotification();
       case StepActivity(:final text):
         setState(() {
           _activity = text;
@@ -180,6 +231,7 @@ class _InstallScreenState extends State<InstallScreen> {
           _rowFor(id, id).status = StepStatus.failed;
           _failure = event;
         });
+        unawaited(stopBackgroundTask());
         final server = _server;
         if (server != null) await store.put(server.copyWith(status: ServerStatus.failed));
       case InstallResult(:final summary):
@@ -193,9 +245,17 @@ class _InstallScreenState extends State<InstallScreen> {
         if (server != null) await store.put(server.copyWith(status: ServerStatus.ready));
         if (!mounted) return;
         setState(() => _finished = true);
+        unawaited(stopBackgroundTask());
         openScreen(context, ServerScreen(serverId: widget.serverId), replace: true);
       case InstallInterrupted():
-        if (_failure == null && !_finished) _onConnectionError(const SshException(SshFailure.connectionLost));
+        if (_failure == null && !_finished) {
+          _clock.stop();
+          unawaited(stopBackgroundTask());
+          setState(() {
+            _installerStopped = true;
+            _connectionError = s.installerStopped;
+          });
+        }
     }
   }
 
@@ -240,8 +300,8 @@ class _InstallScreenState extends State<InstallScreen> {
               _FailureCard(failure: _failure!, stepTitle: _steps.firstWhere((r) => r.id == _failure!.id).title)
             else if (_connectionError != null)
               InfoBanner(
-                text: '${s.connectionLostTitle}. ${s.connectionLostText}',
-                icon: Icons.wifi_off,
+                text: _reconnectTimer != null ? '${s.connectionLostTitle}. ${s.connectionLostText}' : _connectionError!,
+                icon: _reconnectTimer != null ? Icons.wifi_off : Icons.error_outline,
                 tone: Tone.warning,
               )
             else
@@ -322,6 +382,11 @@ class _InstallScreenState extends State<InstallScreen> {
             ),
           ],
         ),
+      ];
+    }
+    if (_installerStopped) {
+      return [
+        FilledButton.icon(onPressed: () => _run(start: true), icon: const Icon(Icons.refresh), label: Text(s.retryStep)),
       ];
     }
     if (_connectionError != null) {

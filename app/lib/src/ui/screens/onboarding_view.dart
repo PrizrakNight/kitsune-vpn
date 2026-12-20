@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -170,20 +171,94 @@ class _Feature extends StatelessWidget {
   );
 }
 
-/// Glowing particle band drawn behind the onboarding emblem.
-class _ParticleBackdrop extends StatelessWidget {
+/// Glowing particle band drawn behind the onboarding emblem; particles drift slowly along it.
+class _ParticleBackdrop extends StatefulWidget {
   const _ParticleBackdrop();
 
   @override
-  Widget build(BuildContext context) => const ExcludeSemantics(
-    child: RepaintBoundary(child: CustomPaint(painter: _ParticlePainter())),
+  State<_ParticleBackdrop> createState() => _ParticleBackdropState();
+}
+
+class _ParticleBackdropState extends State<_ParticleBackdrop> with SingleTickerProviderStateMixin {
+  late final AnimationController _clock = AnimationController(vsync: this, duration: const Duration(seconds: 90));
+  final List<_Particle> _particles = _Particle.generate(900);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _clock.stop();
+    } else if (!_clock.isAnimating) {
+      unawaited(_clock.repeat());
+    }
+  }
+
+  @override
+  void dispose() {
+    _clock.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: RepaintBoundary(
+      child: CustomPaint(painter: _ParticlePainter(_particles, _clock)),
+    ),
   );
 }
 
-class _ParticlePainter extends CustomPainter {
-  const _ParticlePainter();
+/// One particle of the backdrop, in coordinates relative to the band.
+class _Particle {
+  const _Particle({
+    required this.position,
+    required this.spread,
+    required this.lift,
+    required this.radius,
+    required this.speed,
+    required this.phase,
+  });
 
-  static const int _count = 900;
+  /// Position along the band, 0 to 1.
+  final double position;
+
+  /// Offset across the band, as a share of its width.
+  final double spread;
+
+  /// Vertical jitter, as a share of the height.
+  final double lift;
+  final double radius;
+
+  /// Band lengths travelled per animation cycle.
+  final double speed;
+  final double phase;
+
+  static List<_Particle> generate(int count) {
+    final random = math.Random(7);
+    return [
+      for (var i = 0; i < count; i++)
+        _Particle(
+          position: random.nextDouble(),
+          spread: _gauss(random) * 0.18,
+          lift: _gauss(random) * 0.08,
+          radius: 0.6 + random.nextDouble() * 1.3,
+          speed: 1 + random.nextDouble() * 2,
+          phase: random.nextDouble() * math.pi * 2,
+        ),
+    ];
+  }
+
+  static double _gauss(math.Random random) {
+    final u = random.nextDouble().clamp(1e-9, 1.0);
+    final v = random.nextDouble();
+    return math.sqrt(-2 * math.log(u)) * math.cos(2 * math.pi * v);
+  }
+}
+
+class _ParticlePainter extends CustomPainter {
+  _ParticlePainter(this.particles, this.clock) : super(repaint: clock);
+
+  final List<_Particle> particles;
+  final Animation<double> clock;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -193,20 +268,21 @@ class _ParticlePainter extends CustomPainter {
       ).createShader(Rect.fromCircle(center: Offset(size.width * 0.62, size.height * 0.42), radius: size.width * 0.7));
     canvas.drawRect(Offset.zero & size, glow);
 
-    final random = math.Random(7);
+    final time = clock.value;
+    final angle = time * math.pi * 2;
     final dot = Paint();
-    for (var i = 0; i < _count; i++) {
-      final t = random.nextDouble();
+    for (final p in particles) {
+      final t = (p.position + time * p.speed) % 1;
       final x = size.width * (1.15 - t * 0.85);
-      final y = size.height * t + _gauss(random) * size.height * 0.08;
-      final spread = _gauss(random) * size.width * 0.18 * (0.3 + t);
-      final distance = spread.abs() / (size.width * 0.18);
-      dot.color = Color.lerp(
-        Palette.accentSoft,
-        Palette.accent,
-        distance.clamp(0, 1),
-      )!.withValues(alpha: (0.85 - distance * 0.5).clamp(0.08, 0.85));
-      canvas.drawCircle(Offset(x + spread, y), 0.6 + random.nextDouble() * 1.3, dot);
+      final y = size.height * t + p.lift * size.height + math.sin(angle * 3 + p.phase) * 3;
+      final spread = p.spread * size.width * (0.3 + t) + math.cos(angle * 2 + p.phase) * 4;
+      final distance = (p.spread.abs() / 0.18).clamp(0.0, 1.0);
+      final twinkle = 0.75 + 0.25 * math.sin(angle * 8 + p.phase);
+      final edgeFade = math.min(1.0, math.min(t, 1 - t) * 12);
+      dot.color = Color.lerp(Palette.accentSoft, Palette.accent, distance)!.withValues(
+        alpha: ((0.85 - distance * 0.5) * twinkle * edgeFade).clamp(0.0, 0.85),
+      );
+      canvas.drawCircle(Offset(x + spread, y), p.radius, dot);
     }
 
     final fade = Paint()
@@ -219,12 +295,6 @@ class _ParticlePainter extends CustomPainter {
     canvas.drawRect(Offset.zero & size, fade);
   }
 
-  static double _gauss(math.Random random) {
-    final u = random.nextDouble().clamp(1e-9, 1.0);
-    final v = random.nextDouble();
-    return math.sqrt(-2 * math.log(u)) * math.cos(2 * math.pi * v);
-  }
-
   @override
-  bool shouldRepaint(_ParticlePainter old) => false;
+  bool shouldRepaint(_ParticlePainter old) => old.particles != particles;
 }
