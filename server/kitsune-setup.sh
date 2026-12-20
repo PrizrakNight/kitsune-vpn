@@ -115,6 +115,59 @@ service_group() {
   g="$(systemctl show -p Group --value "$1" 2>/dev/null)"; [[ -n "$g" ]] && { echo "$g"; return; }
   u="$(systemctl show -p User --value "$1" 2>/dev/null)"; id -gn "${u:-root}" 2>/dev/null || echo root
 }
+# systemctl that survives systemd re-executing itself (as an upgrade of the systemd package
+# does) and gives up instead of hanging when systemd does not answer.
+sctl() {
+  local attempt out rc
+  for attempt in 1 2 3 4 5 6; do
+    out="$(timeout 90 systemctl "$@" 2>&1)" && rc=0 || rc=$?
+    [[ -n "$out" ]] && printf '%s\n' "$out"
+    (( rc == 0 )) && return 0
+    (( rc == 124 )) || grep -qiE 'transport endpoint|connection timed out|failed to connect to bus|connection reset' <<<"$out" \
+      || return "$rc"
+    echo "systemd is not answering (attempt $attempt of 6); retrying in 5 s"
+    sleep 5
+  done
+  return 1
+}
+
+# wait_active <unit> <seconds>: true once the unit is running.
+wait_active() {
+  local waited=0
+  while (( waited < $2 )); do
+    systemctl is-active --quiet "$1" 2>/dev/null && return 0
+    sleep 1; waited=$((waited + 1))
+  done
+  return 1
+}
+
+APT_PAUSED=/run/kitsune-apt-paused
+
+# Fresh servers often start upgrading themselves right after boot. That holds the package
+# lock and may restart systemd in the middle of the install, so the timers are paused and a
+# running upgrade is asked to stop between packages. resume_auto_updates undoes this.
+pause_auto_updates() {
+  local units=(apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service)
+  systemctl list-unit-files apt-daily.timer >/dev/null 2>&1 || return 0
+  touch "$APT_PAUSED"
+  timeout 30 systemctl stop "${units[@]}" 2>/dev/null || true
+  local waited=0
+  while pgrep -x unattended-upgr >/dev/null || pgrep -f '/usr/bin/unattended-upgrade' >/dev/null \
+    || fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1; do
+    (( waited % 15 == 0 )) && echo "Waiting for the system's own updates to stop (${waited} s)"
+    (( waited >= 900 )) && { warnn apt_busy "The system's own updates are still running; continuing anyway"; break; }
+    sleep 3; waited=$((waited + 3))
+  done
+  (( waited > 0 )) && note apt_waited "Waited ${waited} s for the system's own updates to finish" seconds="$waited"
+  return 0
+}
+
+resume_auto_updates() {
+  [[ -f "$APT_PAUSED" ]] || return 0
+  rm -f "$APT_PAUSED"
+  timeout 30 systemctl start apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
+}
+
 apt_install() { apt-get install -y -o Dpkg::Progress-Fancy=0 -o DPkg::Lock::Timeout=600 --no-install-recommends "$@"; }
 
 SPIN='|/-\'
@@ -205,6 +258,57 @@ run_step() { # $1 = title, $2 = function, $3 = 1 if the step may be skipped
 }
 
 # ============================================================ steps
+check_os_version() {
+  local major="${VERSION_ID%%.*}"
+  case "$ID" in
+    debian) (( ${major:-0} >= 11 )) || fail os_too_old "Debian 11 or newer is required, found: $PRETTY_NAME" os="$PRETTY_NAME" ;;
+    ubuntu) (( ${major:-0} >= 20 )) || fail os_too_old "Ubuntu 20.04 or newer is required, found: $PRETTY_NAME" os="$PRETTY_NAME" ;;
+  esac
+  local virt; virt="$(systemd-detect-virt 2>/dev/null || true)"
+  case "$virt" in
+    openvz|lxc|lxc-libvirt)
+      warnn container_vps "This VPS is a $virt container: the firewall and TCP BBR may not work. A KVM VPS is recommended." virt="$virt" ;;
+  esac
+}
+
+# Share of CPU time the hypervisor took away from this server over two seconds, in percent.
+cpu_steal() {
+  local -a before after
+  read -ra before < <(awk '/^cpu /{print $2+$3+$4+$5+$6+$7+$8+$9, $9}' /proc/stat)
+  sleep 2
+  read -ra after < <(awk '/^cpu /{print $2+$3+$4+$5+$6+$7+$8+$9, $9}' /proc/stat)
+  local total=$(( after[0] - before[0] )) steal=$(( after[1] - before[1] ))
+  if (( total > 0 )); then echo $(( steal * 100 / total )); else echo 0; fi
+}
+
+check_resources() {
+  local ram swap disk_mb cpus steal
+  ram="$(free -m | awk '/^Mem:/{print $2}')"
+  swap="$(free -m | awk '/^Swap:/{print $2}')"
+  disk_mb="$(df -Pm / | awk 'NR==2{print $4}')"
+  cpus="$(nproc)"
+  steal="$(cpu_steal)"
+  note resources "CPU: $cpus, RAM: ${ram} MB, swap: ${swap} MB, free disk: $((disk_mb / 1024)) GB" \
+    cpus="$cpus" ram_mb="$ram" swap_mb="$swap" disk_free_mb="$disk_mb" steal="$steal"
+  (( disk_mb >= 1200 )) || fail disk_full "Only ${disk_mb} MB of disk space is free; at least 1.2 GB is needed." disk_free_mb="$disk_mb"
+  (( ram >= 400 )) || fail ram_too_low "The server has ${ram} MB of memory; at least 512 MB is needed." ram_mb="$ram"
+  (( ram >= 900 )) || warnn ram_low "Only ${ram} MB of memory: the install will be slow, and a swap file is added." ram_mb="$ram"
+  if (( ram < 1800 && swap < 256 && disk_mb > 3000 )); then add_swap; fi
+  (( steal < 30 )) || warnn cpu_throttled "The hosting gives this server only part of a CPU core right now (${steal}% taken away). The install may take 10-20 minutes; Kitsune keeps waiting." steal="$steal"
+}
+
+# One gigabyte of swap keeps package upgrades and Xray from running out of memory on small plans.
+add_swap() {
+  local file=/swapfile-kitsune
+  [[ -f "$file" ]] || {
+    fallocate -l 1G "$file" 2>/dev/null || dd if=/dev/zero of="$file" bs=1M count=1024 status=none
+    chmod 600 "$file"; mkswap -q "$file" >/dev/null
+  }
+  swapon "$file" 2>/dev/null || { rm -f "$file"; return 0; }
+  grep -q "^$file " /etc/fstab || echo "$file none swap sw 0 0" >>/etc/fstab
+  note swap_added "Added a 1 GB swap file so the server does not run out of memory"
+}
+
 step_preflight() {
   relax_ssh_penalties
   [[ -r "$CLIENTS_SH" ]] || fail clients_script_missing "kitsune-clients.sh must be next to kitsune-setup.sh."
@@ -213,9 +317,8 @@ step_preflight() {
   case "${ID:-}" in debian|ubuntu) ;; *) fail os_unsupported "Debian or Ubuntu is required, found: ${PRETTY_NAME:-?}" os="${PRETTY_NAME:-?}" ;; esac
   case "$(uname -m)" in x86_64|aarch64|armv8*) ;; *) fail arch_unsupported "Unsupported architecture: $(uname -m)" arch="$(uname -m)" ;; esac
   note os "OS: $PRETTY_NAME, $(uname -m), kernel $(uname -r)" os="$PRETTY_NAME" arch="$(uname -m)" kernel="$(uname -r)"
-  local ram disk
-  ram="$(free -m | awk '/^Mem:/{print $2}')"; disk="$(df -h / | awk 'NR==2{print $4}')"
-  note resources "RAM: ${ram} MB, free disk: $disk" ram_mb="$ram" disk_free="$disk"
+  check_os_version
+  check_resources
   timedatectl set-ntp true >/dev/null 2>&1 || true
   if pgrep -x x-ui >/dev/null || systemctl is-active --quiet x-ui 2>/dev/null; then
     warnn xui_detected "An x-ui/3x-ui panel is running and may occupy port $XRAY_PORT. If the Xray step fails, stop it: systemctl disable --now x-ui" port="$XRAY_PORT"
@@ -223,6 +326,7 @@ step_preflight() {
 }
 
 step_packages() {
+  pause_auto_updates
   dpkg --configure -a --force-confdef --force-confold || true
   apt-get update -o Acquire::Retries=3
   local pk=(curl wget jq openssl qrencode ca-certificates unzip iproute2 procps unattended-upgrades fail2ban python3-systemd)
@@ -289,8 +393,8 @@ SH
     "$KITSUNE_LIB/update-geodata.sh" >/etc/systemd/system/kitsune-geodata.service
   printf '[Unit]\nDescription=Kitsune: refresh rule lists daily\n\n[Timer]\nOnCalendar=daily\nRandomizedDelaySec=2h\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n' \
     >/etc/systemd/system/kitsune-geodata.timer
-  systemctl daemon-reload
-  systemctl enable --now kitsune-geodata.timer >/dev/null 2>&1 || true
+  sctl daemon-reload
+  sctl enable --now kitsune-geodata.timer >/dev/null 2>&1 || true
 }
 
 probe_sni() { # prints the TLS handshake time in ms, or nothing
@@ -397,7 +501,7 @@ EOF
   fi
   rm -f /etc/nginx/sites-enabled/default
   write_nginx 0
-  systemctl enable --now nginx; systemctl reload nginx
+  sctl enable --now nginx; sctl reload nginx
   [[ "$ENABLE_FW" == 1 ]] && command -v ufw >/dev/null && ufw allow 80/tcp
   if [[ ! -f "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" ]]; then
     local em=(--register-unsafely-without-email); [[ -n "$EMAIL" ]] && em=(-m "$EMAIL")
@@ -408,7 +512,7 @@ EOF
     note cert_exists "Let's Encrypt certificate already present (auto-renewal on)" domain="$DOMAIN"
   fi
   write_nginx 1
-  systemctl reload nginx
+  sctl reload nginx
   note site "Camouflage site: https://$DOMAIN" domain="$DOMAIN"
 }
 
@@ -487,8 +591,8 @@ step_xray_config() {
     proc="$(grep -o 'users:(("[^"]*"' <<<"$busy" | head -n1 | cut -d'"' -f2)"
     fail port_busy "Port $XRAY_PORT/tcp is used by '$proc'. Stop that service and retry." port="$XRAY_PORT" proto=tcp process="$proc"
   fi
-  systemctl enable xray; systemctl restart xray; sleep 2
-  systemctl is-active --quiet xray || { journalctl -u xray -n 20 --no-pager; fail xray_not_running "Xray did not start."; }
+  sctl enable xray; sctl restart xray
+  wait_active xray 20 || { journalctl -u xray -n 20 --no-pager; fail xray_not_running "Xray did not start."; }
   note xray_listening "VLESS + XHTTP + REALITY listens on ${XRAY_PORT}/tcp, access logs disabled" port="$XRAY_PORT"
   note dns_doh "Server DNS: encrypted DoH only (Cloudflare, Google, Quad9); the provider's resolver is not used"
   [[ "$ADBLOCK" == 1 ]] && note adblock_on "Ad and tracker blocking enabled"
@@ -556,11 +660,11 @@ EOF
   chmod 640 /etc/hysteria/config.yaml; chown root:hysteria /etc/hysteria/config.yaml 2>/dev/null || true
   mkdir -p /etc/systemd/system/hysteria-server.service.d
   printf '[Service]\nEnvironment=HYSTERIA_LOG_LEVEL=warn\n' >/etc/systemd/system/hysteria-server.service.d/override.conf
-  systemctl daemon-reload
+  sctl daemon-reload
   local busy; busy="$(ss -H -lunp "sport = :$HY_PORT" | grep -v '"hysteria"' || true)"
   [[ -z "$busy" ]] || fail port_busy "Port $HY_PORT/udp is used by another process." port="$HY_PORT" proto=udp process=""
-  systemctl enable hysteria-server; systemctl restart hysteria-server; sleep 2
-  systemctl is-active --quiet hysteria-server || { journalctl -u hysteria-server -n 20 --no-pager; fail hy_not_running "Hysteria2 did not start."; }
+  sctl enable hysteria-server; sctl restart hysteria-server
+  wait_active hysteria-server 20 || { journalctl -u hysteria-server -n 20 --no-pager; fail hy_not_running "Hysteria2 did not start."; }
   note hy_listening "Hysteria2 listens on ${HY_PORT}/udp$([[ "$HY_OBFS" == 1 ]] && echo ', Salamander obfuscation on')" port="$HY_PORT" obfs="$HY_OBFS"
   save_state
 }
@@ -587,8 +691,8 @@ step_hardening() {
   rm -f /etc/fail2ban/jail.d/protectedvpn.local
   printf '[DEFAULT]\nignoreip = 127.0.0.1/8 ::1\n\n[sshd]\nenabled = true\nbackend = systemd\nmode = normal\nport = %s\nmaxretry = 8\nfindtime = 10m\nbantime = 30m\n' \
     "$(ssh_ports | paste -sd, -)" >/etc/fail2ban/jail.d/kitsune.local
-  systemctl enable --quiet fail2ban
-  systemctl restart --no-block fail2ban || warnn fail2ban_failed "fail2ban did not start (not critical)."
+  sctl enable --quiet fail2ban
+  sctl restart --no-block fail2ban || warnn fail2ban_failed "fail2ban did not start (not critical)."
   printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >/etc/apt/apt.conf.d/20auto-upgrades
   note hardening "fail2ban for SSH and automatic security updates enabled"
   if [[ "$DISABLE_PASSWORD" == 1 ]]; then
@@ -744,6 +848,8 @@ step_verify() {
 
 # ============================================================ main
 load_state
+trap resume_auto_updates EXIT
+trap 'exit 143' TERM INT HUP
 STEPS=(
   "Checking the server|step_preflight|0"
   "Installing system packages|step_packages|0"
