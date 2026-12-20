@@ -6,59 +6,20 @@ import 'package:qr/qr.dart';
 import '../../theme/kitsune_theme.dart';
 import '../../theme/palette.dart';
 
-/// The Kitsune fox mask.
-class FoxLogo extends StatelessWidget {
-  const FoxLogo({super.key, this.size = 24, this.color = Palette.glow, this.detailColor = Palette.accentSoft});
+/// The Kitsune app icon.
+class KitsuneLogo extends StatelessWidget {
+  const KitsuneLogo({super.key, this.size = 24});
+
+  static const String asset = 'assets/images/kitsune.png';
 
   final double size;
-  final Color color;
-  final Color detailColor;
 
   @override
   Widget build(BuildContext context) => Semantics(
     label: 'Kitsune',
-    child: CustomPaint(size: Size.square(size), painter: _FoxPainter(color, detailColor)),
+    image: true,
+    child: Image.asset(asset, width: size, height: size, filterQuality: FilterQuality.medium),
   );
-}
-
-class _FoxPainter extends CustomPainter {
-  _FoxPainter(this.color, this.detailColor);
-
-  final Color color;
-  final Color detailColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 24, size.height / 24);
-    final outline = Path()
-      ..moveTo(3, 3.5)
-      ..lineTo(8, 8)
-      ..lineTo(16, 8)
-      ..lineTo(21, 3.5)
-      ..lineTo(19.4, 12.9)
-      ..lineTo(12, 21)
-      ..lineTo(4.6, 12.9)
-      ..close();
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.round
-      ..color = color;
-    canvas.drawPath(outline, stroke);
-    final detail = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round
-      ..color = detailColor;
-    canvas
-      ..drawLine(const Offset(8.8, 12.6), const Offset(10.7, 13.7), detail)
-      ..drawLine(const Offset(15.2, 12.6), const Offset(13.3, 13.7), detail)
-      ..drawLine(const Offset(11.2, 17), const Offset(12.8, 17), detail);
-  }
-
-  @override
-  bool shouldRepaint(_FoxPainter old) => old.color != color || old.detailColor != detailColor;
 }
 
 /// Circular progress ring with a centred label.

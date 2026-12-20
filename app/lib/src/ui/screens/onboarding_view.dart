@@ -27,15 +27,12 @@ class OnboardingView extends StatelessWidget {
               children: [
                 const SizedBox(height: 24),
                 Center(
-                  child: Container(
-                    width: 112,
-                    height: 112,
+                  child: DecoratedBox(
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Palette.background.withValues(alpha: 0.72),
-                      border: Border.all(color: Palette.infoBorder),
+                      borderRadius: BorderRadius.circular(15),
+                      boxShadow: [BoxShadow(color: Palette.accent.withValues(alpha: 0.45), blurRadius: 40)],
                     ),
-                    child: const Center(child: FoxLogo(size: 56)),
+                    child: const KitsuneLogo(size: 128),
                   ),
                 ),
                 const SizedBox(height: 28),

@@ -24,7 +24,7 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     if (!store.isLoaded) {
-      return const Scaffold(body: Center(child: FoxLogo(size: 64)));
+      return const Scaffold(body: Center(child: KitsuneLogo(size: 72)));
     }
     if (store.servers.isEmpty) return const OnboardingView();
     return const _ServerList();
@@ -48,16 +48,7 @@ class _ServerList extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: Palette.plum,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Palette.infoBorder),
-                  ),
-                  child: const Center(child: FoxLogo(size: 22)),
-                ),
+                const KitsuneLogo(size: 40),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

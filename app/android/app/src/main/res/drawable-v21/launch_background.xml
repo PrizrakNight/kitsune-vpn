@@ -4,5 +4,5 @@
     <item android:gravity="center"
         android:width="96dp"
         android:height="96dp"
-        android:drawable="@drawable/ic_launcher_foreground" />
+        android:drawable="@drawable/splash_logo" />
 </layer-list>
