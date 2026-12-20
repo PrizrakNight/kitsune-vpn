@@ -12,7 +12,7 @@
 <p align="center">
   <a href="../../releases/latest"><b>Download the APK</b></a>
   ·
-  <a href="#how-it-works">How it works</a>
+  <a href="#get-started">Get started</a>
   ·
   <a href="#for-developers">For developers</a>
 </p>
@@ -32,6 +32,30 @@ every person and device you want to share it with, and a server that keeps itsel
 </p>
 
 Kitsune talks only to your server. There is no Kitsune cloud, no account and no telemetry.
+
+## Get started
+
+<p align="center">
+  <img src="docs/get-started.png" width="100%" alt="Get started in four steps: install Kitsune, rent a VPS, set it up, connect">
+</p>
+
+1. **Install Kitsune.** Download `kitsune-<version>-arm64-v8a.apk` from the
+   [latest release](../../releases/latest) (`universal` works on any phone if you are not sure),
+   open it and allow installing from this source when Android asks. Each release lists the SHA-256 of
+   every APK in `SHA256SUMS.txt`. Requires Android 7.0 or newer; the app is in English and Russian
+   and follows your system language.
+2. **Rent a VPS.** Any provider will do: Debian 11+ or Ubuntu 20.04+ with 1 CPU and 1 GB of RAM is
+   plenty (512 MB is the minimum). A server outside your country works best.
+3. **Set it up.** Tap **Add server**, enter the IP address and the root password from your
+   provider's email (or paste an SSH key) and tap **Install VPN**. Kitsune signs in once, installs its own
+   key and shows every step live. You can close the app: the installer keeps running on the server,
+   and Kitsune picks up where it left off when you come back.
+4. **Connect.** Open the server, copy a config and import it into
+   [v2rayNG](https://github.com/2dust/v2rayNG) or any other Xray client, from the clipboard or by QR
+   code.
+
+Kitsune checks the server before installing and adapts to small plans: it waits for the system's own
+updates, adds swap on servers with little memory and warns you when the provider throttles the CPU.
 
 ## What you get
 
@@ -58,30 +82,6 @@ cannot reconnect afterwards, so a fix can never lock you out.
   <img src="docs/screenshots/06-security.png" width="240" alt="Security audit">
   <img src="docs/screenshots/07-fix.png" width="240" alt="Fix wizard">
 </p>
-
-## How it works
-
-1. **Rent a VPS.** Any provider will do: Debian 11+ or Ubuntu 20.04+ with 1 CPU and 1 GB of RAM is
-   plenty (512 MB is the minimum). A server outside your country works best.
-2. **Add it to Kitsune.** Enter the address and the root password from your provider's email, or
-   paste an SSH key. Kitsune signs in once, installs its own key and, if you want, turns password
-   sign-in off.
-3. **Install.** Keep the recommended settings or adjust them, then watch every step live. You can
-   close the app: the installer keeps running on the server, and Kitsune picks up where it left off
-   when you come back.
-4. **Connect.** Copy the config, import it into your VPN client and you are online.
-
-Kitsune checks the server before installing and adapts to small plans: it waits for the system's own
-updates, adds swap on servers with little memory and warns you when the provider throttles the CPU.
-
-## Install
-
-1. Download `kitsune-<version>-arm64-v8a.apk` from the [latest release](../../releases/latest)
-   (`universal` works on any phone if you are not sure).
-2. Open it and allow installing from this source when Android asks.
-3. Check the download, if you like: each release lists the SHA-256 of every APK in `SHA256SUMS.txt`.
-
-Requires Android 7.0 or newer. The app is in English and Russian and follows your system language.
 
 ## Privacy and security
 
