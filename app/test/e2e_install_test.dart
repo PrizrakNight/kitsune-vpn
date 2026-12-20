@@ -55,9 +55,15 @@ void main() {
   test('configs can be listed, added and revoked', () async {
     final summary = await clients.list(server);
     expect(summary.activeClients.map((c) => c.name), contains('main'));
+
     final added = await clients.add(server, 'e2e phone', expires: DateTime.now().add(const Duration(days: 1)));
+    final addedAt = DateTime.now();
     expect(added.vlessLink, startsWith('vless://'));
+    await _expectRestartedAfter(access, server, addedAt);
+
     await clients.revoke(server, added.id);
+    final revokedAt = DateTime.now();
+    await _expectRestartedAfter(access, server, revokedAt);
     final after = await clients.list(server);
     expect(after.activeClients.map((c) => c.id), isNot(contains(added.id)));
   }, skip: skip);
@@ -81,6 +87,28 @@ void main() {
     }
     expect(report.score, greaterThan(0));
   }, skip: skip);
+}
+
+/// Checks that Xray picked up a client change by restarting after the answer was received,
+/// so that a phone connected through this VPN gets the answer first, and that it runs again.
+Future<void> _expectRestartedAfter(ServerAccess access, Server server, DateTime answeredAt) async {
+  final connection = await access.connect(server);
+  try {
+    var state = '';
+    for (var attempt = 0; attempt < 30; attempt++) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      final result = await connection.run(
+        r'echo "$(systemctl is-active xray) $(date -d "$(systemctl show -p ActiveEnterTimestamp --value xray)" +%s)"',
+      );
+      state = result.stdout.trim();
+      final [active, since] = state.split(' ');
+      final startedAt = DateTime.fromMillisecondsSinceEpoch((int.tryParse(since) ?? 0) * 1000);
+      if (active == 'active' && startedAt.isAfter(answeredAt)) return;
+    }
+    fail('Xray did not restart after the answer: $state');
+  } finally {
+    connection.close();
+  }
 }
 
 /// The longest time a step may go without any new event before the test calls it stuck.
