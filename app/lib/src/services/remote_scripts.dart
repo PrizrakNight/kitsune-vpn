@@ -46,20 +46,31 @@ abstract final class RemoteScripts {
     String script,
     List<String> args, {
     Map<String, String> env = const {},
+    bool uploadFirst = true,
   }) async {
-    await upload(connection, [script]);
-    final command = [
+    if (uploadFirst) await upload(connection, [script]);
+    final result = await connection.run(command(connection, script, args, env: env));
+    final line = result.stdout.trim().split('\n').lastWhere((l) => l.startsWith('{'), orElse: () => '');
+    if (line.isEmpty) throw SshException(SshFailure.connectionLost, result.stderr);
+    final decoded = jsonDecode(line);
+    return decoded is Map<String, Object?> ? decoded : const {};
+  }
+
+  /// Shell command that runs [script] from [workDir] as root.
+  static String command(
+    SshConnection connection,
+    String script,
+    List<String> args, {
+    Map<String, String> env = const {},
+  }) {
+    final invocation = [
       'env',
       for (final e in env.entries) '${e.key}=${shellQuote(e.value)}',
       'bash',
       script,
       ...args.map(shellQuote),
     ].join(' ');
-    final result = await connection.run('cd $workDir && ${connection.asRoot(command)}');
-    final line = result.stdout.trim().split('\n').lastWhere((l) => l.startsWith('{'), orElse: () => '');
-    if (line.isEmpty) throw SshException(SshFailure.connectionLost, result.stderr);
-    final decoded = jsonDecode(line);
-    return decoded is Map<String, Object?> ? decoded : const {};
+    return 'cd $workDir && ${connection.asRoot(invocation)}';
   }
 
   /// Like [runJson], but throws [RemoteScriptException] when the script reports a failure.

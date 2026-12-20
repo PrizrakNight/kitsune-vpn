@@ -467,3 +467,22 @@ void openScreen(BuildContext context, Widget screen, {bool replace = false}) {
   final navigator = Navigator.of(context);
   unawaited(replace ? navigator.pushReplacement(route) : navigator.push(route));
 }
+
+/// Fades and slides [child] in once, when it first appears.
+class AppearIn extends StatelessWidget {
+  const AppearIn({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: const Duration(milliseconds: 380),
+    curve: Curves.easeOutCubic,
+    child: child,
+    builder: (context, value, child) => Opacity(
+      opacity: value,
+      child: Transform.translate(offset: Offset(0, 14 * (1 - value)), child: child),
+    ),
+  );
+}

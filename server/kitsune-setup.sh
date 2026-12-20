@@ -595,7 +595,8 @@ step_verify() {
   sleep 2
   code="$(curl -s -o /dev/null --max-time 15 -w '%{http_code} %{time_total}' -x socks5h://127.0.0.1:10808 https://www.google.com/generate_204 || true)"
   local tunnel_ok=0
-  if [[ "${code%% *}" == 204 ]]; then tunnel_ok=1; add_verify ok tunnel_xhttp "VLESS + XHTTP + REALITY tunnel works (${code#* }s)" seconds="${code#* }"
+  local secs; secs="$(printf '%.2f' "${code#* }" 2>/dev/null || echo "${code#* }")"
+  if [[ "${code%% *}" == 204 ]]; then tunnel_ok=1; add_verify ok tunnel_xhttp "VLESS + XHTTP + REALITY tunnel works (${secs}s)" seconds="$secs"
   else add_verify fail tunnel_xhttp_failed "VLESS + XHTTP + REALITY tunnel test failed (response: ${code:-none})" response="${code:-}"; bad=1; fi
 
   # User sites: names are resolved on the server over DoH (socks5h), just like on the phone

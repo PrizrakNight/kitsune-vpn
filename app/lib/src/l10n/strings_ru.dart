@@ -263,9 +263,11 @@ class RuStrings extends AppStrings {
   @override
   String get reconnecting => 'Переподключаемся…';
   @override
+  String get installerStopped => 'Установщик остановился, не закончив. Запустите снова: пройденные шаги сохранятся.';
+  @override
   String get connectionLostTitle => 'Связь потеряна';
   @override
-  String get connectionLostText => 'Установка продолжается на сервере. Переподключитесь, чтобы увидеть прогресс.';
+  String get connectionLostText => 'Установка продолжается на сервере. Переподключаемся автоматически…';
 
   @override
   Map<String, String> get stepTitles => const {
@@ -454,6 +456,8 @@ class RuStrings extends AppStrings {
   @override
   String get checkAgain => 'Проверить снова';
   @override
+  String checksDone(int count) => 'Проверено: $count';
+  @override
   String get auditing => 'Проверяем сервер…';
   @override
   String get riskLow => 'Низкий риск';
@@ -605,10 +609,27 @@ class RuStrings extends AppStrings {
     'journald_limited': 'Журналы хранятся не дольше суток.',
     'xray_logs_off': 'Журнал посещений Xray отключён.',
     'secret_files_protected': 'Доступ к ключам VPN теперь только у root и служб VPN.',
-    'service_failed': 'Служба VPN не запустилась с новыми правами, поэтому они возвращены.',
     'agent_off': 'Агент хостера отключён.',
     'ntp_on': 'Синхронизация времени включена.',
     'already_ok': 'Уже исправлено.',
+    'bad_id': 'Неверный запрос.',
+    'busy': 'Это исправление уже выполняется на сервере.',
+    'confirmed': 'Изменение подтверждено.',
+    'install_failed': 'Не удалось установить нужный пакет. Проверьте доступ сервера в интернет и повторите.',
+    'no_authorized_keys': 'Файл SSH-ключей не найден.',
+    'no_rollback': 'Для этого исправления нечего отменять.',
+    'no_sshd_include': 'Настройки SSH на этом сервере нельзя изменить автоматически.',
+    'no_xray_config': 'Конфиг Xray не найден.',
+    'ntp_failed': 'Не удалось включить синхронизацию времени.',
+    'rollback_failed': 'Не удалось отменить изменение.',
+    'sshd_rejected': 'SSH не принял настройку, ничего не изменено.',
+    'undone': 'Изменение отменено.',
+    'unknown_command': 'Скрипт на сервере устарел. Обновите приложение и повторите.',
+    'unknown_fix': 'Скрипт на сервере устарел. Обновите приложение и повторите.',
+    'upgrade_failed': 'Не удалось установить обновления. Повторите через несколько минут.',
+    'would_lock_out': 'Не осталось бы ни одного ключа, поэтому ничего не удалено — доступ сохранён.',
+    'xray_rejected': 'Xray не принял новый конфиг, ничего не изменено.',
+    'service_failed': 'Служба не запустилась после изменения, поэтому оно отменено.',
   };
 
   @override

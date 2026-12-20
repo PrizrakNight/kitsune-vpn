@@ -256,9 +256,11 @@ class EnStrings extends AppStrings {
   @override
   String get reconnecting => 'Reconnecting…';
   @override
+  String get installerStopped => 'The installer stopped before finishing. Run it again: finished steps are kept.';
+  @override
   String get connectionLostTitle => 'Connection lost';
   @override
-  String get connectionLostText => 'The setup keeps running on the server. Reconnect to see the progress.';
+  String get connectionLostText => 'The setup keeps running on the server. Reconnecting automatically…';
 
   @override
   Map<String, String> get stepTitles => const {
@@ -449,6 +451,8 @@ class EnStrings extends AppStrings {
   @override
   String get checkAgain => 'Check again';
   @override
+  String checksDone(int count) => 'Checks done: $count';
+  @override
   String get auditing => 'Checking the server…';
   @override
   String get riskLow => 'Low risk';
@@ -604,10 +608,27 @@ class EnStrings extends AppStrings {
     'journald_limited': 'Logs are kept for one day at most.',
     'xray_logs_off': 'Xray access log disabled.',
     'secret_files_protected': 'Access to VPN keys is limited to root and the VPN services.',
-    'service_failed': 'The VPN service did not start with the new permissions, so they were restored.',
     'agent_off': 'Provider agent disabled.',
     'ntp_on': 'Time synchronization enabled.',
     'already_ok': 'Already fixed.',
+    'bad_id': 'Invalid request.',
+    'busy': 'This fix is already running on the server.',
+    'confirmed': 'Change confirmed.',
+    'install_failed': 'A required package could not be installed. Check the server\'s internet access and try again.',
+    'no_authorized_keys': 'The SSH key file was not found.',
+    'no_rollback': 'There is nothing to undo for this fix.',
+    'no_sshd_include': 'The SSH settings cannot be changed automatically on this server.',
+    'no_xray_config': 'The Xray config was not found.',
+    'ntp_failed': 'Clock synchronization could not be enabled.',
+    'rollback_failed': 'The change could not be undone.',
+    'sshd_rejected': 'SSH rejected the setting, so nothing was changed.',
+    'undone': 'Change undone.',
+    'unknown_command': 'The server script is outdated. Update the app and try again.',
+    'unknown_fix': 'The server script is outdated. Update the app and try again.',
+    'upgrade_failed': 'The updates could not be installed. Try again in a few minutes.',
+    'would_lock_out': 'No keys would be left, so nothing was removed to keep your access.',
+    'xray_rejected': 'Xray rejected the new config, so nothing was changed.',
+    'service_failed': 'The service did not start after the change, so it was rolled back.',
   };
 
   @override

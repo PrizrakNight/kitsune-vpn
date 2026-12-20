@@ -22,3 +22,26 @@ Future<bool> shareText(String text) async {
     return false;
   }
 }
+
+/// Shows or updates the ongoing notification of a long task and keeps the app running in the
+/// background until [stopBackgroundTask]. A [progress] from 0 to 1 shows a bar; `null` an endless one.
+Future<void> showBackgroundTask({required String title, required String text, double? progress}) async {
+  try {
+    await _channel.invokeMethod<void>('showTask', {
+      'title': title,
+      'text': text,
+      'progress': progress == null ? -1 : (progress.clamp(0, 1) * 100).round(),
+    });
+  } on MissingPluginException {
+    return;
+  }
+}
+
+/// Removes the task notification and lets Android stop the app in the background again.
+Future<void> stopBackgroundTask() async {
+  try {
+    await _channel.invokeMethod<void>('stopTask');
+  } on MissingPluginException {
+    return;
+  }
+}
