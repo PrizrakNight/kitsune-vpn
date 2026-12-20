@@ -12,6 +12,20 @@ HOME_DIR=$(getent passwd "$USER_NAME" | cut -d: -f6)
 SSHD=$(command -v sshd || echo /usr/sbin/sshd)
 
 CONF=""
+
+# Reloads sshd and waits until it accepts connections again, so the app's next sign-in
+# does not hit the moment sshd re-executes itself.
+reload_sshd() {
+  systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || service ssh reload 2>/dev/null \
+    || { [ -s /run/sshd.pid ] && kill -HUP "$(cat /run/sshd.pid)"; }
+  sleep 1
+  port=$(printf '%s\n' "$CONF" | awk '$1=="port"{print $2; exit}')
+  tries=0
+  while [ "$tries" -lt 20 ] && ! ss -Hltn "sport = :${port:-22}" 2>/dev/null | grep -q .; do
+    sleep 0.5
+    tries=$((tries + 1))
+  done
+}
 [ "$(id -u)" = 0 ] && CONF=$($SSHD -T 2>/dev/null)
 
 FILE=$(printf '%s\n' "$CONF" | awk '$1=="authorizedkeysfile"{print $2; exit}')
@@ -34,7 +48,19 @@ if [ "$(id -u)" = 0 ] && printf '%s\n' "$CONF" | grep -qi '^pubkeyauthentication
     sed -i -E 's/^[[:space:]]*PubkeyAuthentication[[:space:]]+no/PubkeyAuthentication yes/I' /etc/ssh/sshd_config
   fi
   if $SSHD -t; then
-    systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || service ssh reload 2>/dev/null
+    reload_sshd
+  fi
+fi
+# OpenSSH 9.8+ refuses an address after a few aborted sign-ins, which a reconnecting phone
+# triggers easily; the installer's fail2ban guards SSH instead.
+if [ "$(id -u)" = 0 ] && printf '%s\n' "$CONF" | grep -q '^persourcepenalties ' \
+  && ! printf '%s\n' "$CONF" | grep -qx 'persourcepenalties no' \
+  && grep -qiE '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config.d/' /etc/ssh/sshd_config; then
+  printf 'PerSourcePenalties no\n' >/etc/ssh/sshd_config.d/00-kitsune-penalties.conf
+  if $SSHD -t 2>/dev/null; then
+    reload_sshd
+  else
+    rm -f /etc/ssh/sshd_config.d/00-kitsune-penalties.conf
   fi
 fi
 exit 0

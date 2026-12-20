@@ -205,7 +205,9 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
       unawaited(stopBackgroundTask());
       return;
     }
-    final seconds = [2, 4, 8, 15, 30][_reconnectAttempts.clamp(0, 4)];
+    final penalised = error.failure == SshFailure.noBanner;
+    final delays = penalised ? const [90, 180, 300, 600] : const [2, 4, 8, 15, 30];
+    final seconds = delays[_reconnectAttempts.clamp(0, delays.length - 1)];
     _reconnectAttempts++;
     _reconnectTimer = Timer(Duration(seconds: seconds), () => _run(start: false, keepError: true));
   }

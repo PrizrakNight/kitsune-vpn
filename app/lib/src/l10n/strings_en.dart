@@ -161,9 +161,7 @@ class EnStrings extends AppStrings {
       'The server is up but its SSH port does not answer. A firewall, or a temporary fail2ban ban of your IP address after failed sign-ins, is likely. Try another network, or wait 30 minutes.';
   @override
   String get errNoBanner =>
-      'The server accepts the connection but SSH does not respond. The server is probably overloaded or SSH is hung. Wait a few minutes, or reboot it from your hosting panel.';
-  @override
-  String get errNotSsh => 'Something other than SSH answers on this port. Check the port number.';
+      'The server accepts the connection but SSH closes it without answering. Since OpenSSH 9.8, SSH temporarily refuses an address after several aborted or failed sign-ins (for up to 10 minutes, and each new attempt extends it). Wait about 10 minutes without retrying; the server may also be overloaded.';
   @override
   String get errPasswordRejected =>
       'The server rejected the password. Check the password and user name; password sign-in may also be turned off on the server.';
