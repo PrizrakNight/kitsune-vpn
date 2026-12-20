@@ -198,9 +198,20 @@ xray_client_config() {
 
 # ---------------------------------------------------------------- applying the registry
 # Brings Xray, Hysteria2 and subscriptions in line with the active clients.
-# Services are restarted only when their client list actually changed.
+# Services are restarted only when their client list actually changed. With DEFER_RESTART=1
+# the restart happens a few seconds later: the phone sending the command may be connected
+# through this very VPN, and an immediate restart would cut it off before the answer arrives.
+restart_services() {
+  (( $# > 0 )) || return 0
+  if [[ "${DEFER_RESTART:-0}" != 1 ]]; then
+    systemctl restart "$@"
+  elif ! systemd-run --quiet --collect --on-active=3 /bin/systemctl restart "$@" >/dev/null 2>&1; then
+    setsid nohup /bin/bash -c 'sleep 3; systemctl restart "$@"' _ "$@" >/dev/null 2>&1 </dev/null &
+  fi
+}
+
 sync_server() {
-  local active xray_clients tmp
+  local active xray_clients tmp restart=()
   active="$(active_clients)"
 
   xray_clients="$(jq -c '[.[] | {id: .uuid, email: .id}]' <<<"$active")"
@@ -211,7 +222,7 @@ sync_server() {
       '(.inbounds[] | select(.tag == $t) | .settings.clients) = $want' "$XRAY_CFG" >"$tmp"
     "$XRAY_BIN" run -test -c "$tmp" >/dev/null 2>&1 || { rm -f "$tmp"; out_fail xray_rejected "Xray rejected the updated client list."; }
     chgrp "$(service_group xray)" "$tmp"; chmod 640 "$tmp"; mv "$tmp" "$XRAY_CFG"
-    systemctl restart xray
+    restart+=(xray)
   fi
 
   if [[ "$ENABLE_HY" == 1 && -f "$HY_CFG" ]]; then
@@ -225,7 +236,7 @@ sync_server() {
         skip && /^    / { next }
         { skip = 0; print }' "$HY_CFG" >"$tmp"
       chown --reference="$HY_CFG" "$tmp"; chmod --reference="$HY_CFG" "$tmp"; mv "$tmp" "$HY_CFG"
-      systemctl restart hysteria-server
+      restart+=(hysteria-server)
     fi
   fi
 
@@ -242,6 +253,7 @@ sync_server() {
     done < <(jq -c '.[]' <<<"$active")
     chmod -R a+rX "$WEBROOT/s"
   fi
+  restart_services "${restart[@]}"
 }
 
 # Installs this script and a timer that cuts access when a client expires.
@@ -301,8 +313,8 @@ case "$CMD" in
     if reason="$(compatible)"; then echo '{"ok":true,"compatible":true}'
     else jq -cn --arg r "$reason" '{ok:true, compatible:false, reason:$r}'; fi ;;
   list)   load_server; ensure_installed; list ;;
-  add)    load_server; ensure_installed; add "${2:-}" "${3:-0}" ;;
-  revoke) load_server; ensure_installed; revoke "${2:-}" ;;
+  add)    load_server; ensure_installed; DEFER_RESTART=1 add "${2:-}" "${3:-0}" ;;
+  revoke) load_server; ensure_installed; DEFER_RESTART=1 revoke "${2:-}" ;;
   sync)   load_server; sync_server; echo '{"ok":true}' ;;
   *) out_fail unknown_command "Unknown command: $CMD" ;;
 esac

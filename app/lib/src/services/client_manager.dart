@@ -45,12 +45,7 @@ class ClientManager {
       });
     } on SshException catch (e) {
       if (!e.isTransient) rethrow;
-      final ServerSummary summary;
-      try {
-        summary = await list(server);
-      } on Object {
-        throw e;
-      }
+      final summary = await _listAfterDrop(server, e);
       for (final client in summary.activeClients) {
         final created = client.created;
         if (client.name == name && (created == null || created.isAfter(startedAt))) return client;
@@ -60,8 +55,32 @@ class ClientManager {
   }
 
   /// Deletes the client [id] and cuts its access.
-  Future<void> revoke(Server server, String id) =>
-      _withRoot(server, (c) => RemoteScripts.runJsonOk(c, RemoteScripts.clients, ['revoke', id]));
+  ///
+  /// When the connection drops before the answer arrives, the client list is checked over a
+  /// new connection: if the client is gone, the revocation succeeded.
+  Future<void> revoke(Server server, String id) async {
+    try {
+      await _withRoot(server, (c) => RemoteScripts.runJsonOk(c, RemoteScripts.clients, ['revoke', id]));
+    } on SshException catch (e) {
+      if (!e.isTransient) rethrow;
+      final summary = await _listAfterDrop(server, e);
+      if (summary.activeClients.any((c) => c.id == id)) rethrow;
+    }
+  }
+
+  /// Lists the clients after a connection dropped with [error], retrying while the server's
+  /// VPN restarts; throws [error] when the server stays out of reach.
+  Future<ServerSummary> _listAfterDrop(Server server, SshException error) async {
+    for (var attempt = 0; attempt < 4; attempt++) {
+      await Future<void>.delayed(Duration(seconds: 2 + attempt * 3));
+      try {
+        return await list(server);
+      } on SshException catch (e) {
+        if (!e.isTransient) break;
+      }
+    }
+    throw error;
+  }
 
   Future<T> _withRoot<T>(Server server, Future<T> Function(SshConnection) action) async {
     final connection = await access.connect(server);
