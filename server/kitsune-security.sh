@@ -72,7 +72,14 @@ service_group() {
   g="$(systemctl show -p Group --value "$1" 2>/dev/null)"; [[ -n "$g" ]] && { echo "$g"; return; }
   u="$(systemctl show -p User --value "$1" 2>/dev/null)"; id -gn "${u:-root}" 2>/dev/null || echo root
 }
-latest_release() { curl -fsS --max-time 6 "https://api.github.com/repos/$1/releases/latest" 2>/dev/null | jq -r '.tag_name // empty' 2>/dev/null; }
+# Latest release tag of GitHub repository $1, read from the release page redirect: the
+# GitHub API allows 60 anonymous requests an hour per address, which shared IPs run out of.
+latest_release() {
+  local url
+  url="$(curl -fsSIL -o /dev/null -w '%{url_effective}' --max-time 8 "https://github.com/$1/releases/latest" 2>/dev/null)" || return 0
+  [[ "$url" == */releases/tag/* ]] && printf '%s\n' "${url##*/releases/tag/}"
+}
+
 # version_older <current> <latest>: true when current is lower than latest.
 version_older() { [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n1)" == "$1" ]]; }
 
