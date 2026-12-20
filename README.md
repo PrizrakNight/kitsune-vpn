@@ -5,53 +5,103 @@
 <h1 align="center">Kitsune</h1>
 
 <p align="center">
-  Set up and harden your own VPN server from an Android phone.
+  <b>Your own VPN server, set up from your phone in a few minutes.</b><br>
+  No terminal, no accounts, no subscriptions.
 </p>
 
----
+<p align="center">
+  <a href="../../releases/latest"><b>Download the APK</b></a>
+  ·
+  <a href="#how-it-works">How it works</a>
+  ·
+  <a href="#for-developers">For developers</a>
+</p>
 
-Kitsune connects to a fresh VPS over SSH, installs a censorship-resistant VPN on it and hands you
-ready-to-paste configs for any Xray client, such as [v2rayNG](https://github.com/2dust/v2rayNG). It also audits the server's
-security and fixes common problems with automatic rollback.
+<p align="center">
+  <img src="docs/screenshots/02-servers.png" width="240" alt="Server list">
+  <img src="docs/screenshots/05-install.png" width="240" alt="Installation in progress">
+  <img src="docs/screenshots/04-config.png" width="240" alt="A config ready to copy">
+</p>
 
-No accounts, no backend, no telemetry: the app talks only to your server.
+Rent the cheapest VPS you can find, type its address and password into Kitsune, and tap **Install**.
+A few minutes later you have a private, censorship-resistant VPN that only you control, configs for
+every person and device you want to share it with, and a server that keeps itself patched.
 
-## Features
+<p align="center">
+  <img src="docs/screenshots/01-welcome.png" width="240" alt="Welcome screen">
+</p>
 
-- **One-tap install** of [Xray-core](https://github.com/XTLS/Xray-core) with VLESS + XHTTP + REALITY
-  and an optional [Hysteria2](https://github.com/apernet/hysteria) backup tunnel.
-- **Recommended defaults**, every option can be changed before installing: own domain or REALITY
-  camouflage site, client profiles, protocols, firewall, ad blocking, key-only SSH.
-- **DNS over HTTPS** on the server, so sites blocked at the DNS level open normally.
-- **Ad blocking** for every device connected through the VPN.
-- **Live progress** with per-step retry and skip of optional steps. The installer keeps running if
-  the phone disconnects, and the app re-attaches to it.
-- **Configs per person or device**, each with its own key: add one with any name and an optional
-  expiry (1 day, 3 days, 30 days or a date of your choice), copy it as smart routing JSON, full tunnel
-  JSON or a `vless://` link, show a QR code, and revoke it at any time.
-- **Already set-up servers are recognized**: adding a server that Kitsune has set up before skips the
-  installation and brings in its configs.
-- **Several phones per server**: a new phone shows an access code that a phone already managing the
-  server authorizes, so private keys never leave the device that created them.
-- **Security audit** with a score, a guided fix wizard and undo. Fixes that touch SSH or the
-  firewall are rolled back automatically if the app cannot reconnect afterwards.
-- **SSH keys stay on the phone.** Sign in once with a password and Kitsune installs its own
-  Ed25519 key; private keys are kept in Android encrypted storage.
-- English and Russian, picked from the system language (English by default).
+Kitsune talks only to your server. There is no Kitsune cloud, no account and no telemetry.
 
-## Requirements
+## What you get
 
-- A VPS with Debian 11+ or Ubuntu 20.04+ (x86_64 or arm64), a public IPv4 address and root
-  (or passwordless sudo) access.
-- Android 7.0 (API 24) or newer.
+**A VPN that is hard to block.** Kitsune installs [Xray-core](https://github.com/XTLS/Xray-core)
+with VLESS + XHTTP + REALITY: to an observer, your traffic looks like an ordinary visit to a popular
+website. A [Hysteria2](https://github.com/apernet/hysteria) backup tunnel is ready in case the main
+one is throttled.
+
+**Configs for everyone.** Make a separate config for each person or device, with an optional expiry
+(1 day, 3 days, 30 days or any date). Copy it, show it as a QR code, and revoke it at any time
+without touching the others. Configs work in any Xray client, such as
+[v2rayNG](https://github.com/2dust/v2rayNG).
+
+**Ads blocked, DNS private.** Ads and trackers are filtered on the server for every connected device,
+and DNS goes over HTTPS, so sites blocked by DNS open normally. The recommended *Smart* config opens
+Russian sites directly and sends everything else through the VPN.
+
+**A server that stays safe.** The security audit scores your server, explains each problem in plain
+words and fixes it with one tap. Changes to SSH or the firewall roll back by themselves if the app
+cannot reconnect afterwards, so a fix can never lock you out.
+
+<p align="center">
+  <img src="docs/screenshots/03-server.png" width="240" alt="A ready server with its configs">
+  <img src="docs/screenshots/06-security.png" width="240" alt="Security audit">
+  <img src="docs/screenshots/07-fix.png" width="240" alt="Fix wizard">
+</p>
+
+## How it works
+
+1. **Rent a VPS.** Any provider will do: Debian 11+ or Ubuntu 20.04+ with 1 CPU and 1 GB of RAM is
+   plenty (512 MB is the minimum). A server outside your country works best.
+2. **Add it to Kitsune.** Enter the address and the root password from your provider's email, or
+   paste an SSH key. Kitsune signs in once, installs its own key and, if you want, turns password
+   sign-in off.
+3. **Install.** Keep the recommended settings or adjust them, then watch every step live. You can
+   close the app: the installer keeps running on the server, and Kitsune picks up where it left off
+   when you come back.
+4. **Connect.** Copy the config, import it into your VPN client and you are online.
+
+Kitsune checks the server before installing and adapts to small plans: it waits for the system's own
+updates, adds swap on servers with little memory and warns you when the provider throttles the CPU.
 
 ## Install
 
-Download the latest APK from [Releases](../../releases), or the `kitsune-apk` artifact of the most
-recent [Android workflow run](../../actions/workflows/android.yml). Pick `arm64-v8a` for most modern
-phones, or `universal` if unsure.
+1. Download `kitsune-<version>-arm64-v8a.apk` from the [latest release](../../releases/latest)
+   (`universal` works on any phone if you are not sure).
+2. Open it and allow installing from this source when Android asks.
+3. Check the download, if you like: each release lists the SHA-256 of every APK in `SHA256SUMS.txt`.
 
-## Repository layout
+Requires Android 7.0 or newer. The app is in English and Russian and follows your system language.
+
+## Privacy and security
+
+- **Your keys stay on your phone.** SSH keys are generated on the device and kept in Android
+  encrypted storage; a second phone gets access through an access code, never by copying keys.
+- **No connection logs.** Xray does not log connections, and the security audit offers to keep
+  system logs for one day only.
+- **Only your server.** The app has no backend; it connects to your VPS over SSH and nothing else.
+- **Pinned and verified downloads.** Install scripts are pinned to reviewed commits and checked by
+  hash; VPN binaries are verified against the release checksums.
+
+See [SECURITY.md](SECURITY.md) for the security model and how to report a vulnerability.
+
+---
+
+## For developers
+
+Kitsune is a Flutter app for Android plus a set of shell scripts that run on the server.
+
+### Repository layout
 
 ```
 app/          Flutter application (Android)
@@ -62,17 +112,17 @@ app/          Flutter application (Android)
     state/      Server store
     theme/      Palette, typography, Material theme
     ui/         Screens and widgets
-  test/       Unit tests
+  test/       Unit, widget, SSH and end-to-end tests
 server/       Shell scripts that run on the VPS (see server/PROTOCOL.md)
-tool/         Developer scripts
-docs/         Images used by the README
+tool/         Developer and CI scripts
+docs/         Icon and screenshots used by the README
 ```
 
 The server scripts are the single source of truth for everything that happens on the VPS. The app
 uploads them over SSH and reads machine-readable events from their output; the protocol is
 documented in [server/PROTOCOL.md](server/PROTOCOL.md).
 
-## Building
+### Building
 
 Requires Flutter (stable channel, 3.47 or newer) and JDK 17.
 
@@ -87,7 +137,7 @@ flutter build apk --release
 
 `tool/sync_server_assets.sh` must be re-run after changing anything in `server/`.
 
-### Release signing
+#### Release signing
 
 Without signing configuration, release builds are signed with the debug key. To sign with your own
 key, create `app/android/key.properties` (ignored by git):
@@ -102,12 +152,37 @@ keyPassword=...
 `storeFile` is resolved relative to `app/android/app/`. In CI, provide the repository secrets
 `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
 
-### Releases
+#### Releases
 
 Pushing a tag such as `v0.1.0`, or running the Android workflow manually with **release** checked,
 builds the APKs and publishes them as a GitHub release tagged with the version from `app/pubspec.yaml`.
 
-## Using the server scripts without the app
+### Testing
+
+CI runs three kinds of checks on every change:
+
+- `flutter analyze`, unit and widget tests (every screen in both languages, at phone size);
+- SSH integration tests against a disposable Debian 13 SSH server in Docker;
+- an **end-to-end install** on fresh Debian 12 and 13 cloud images under QEMU/KVM, with 1 vCPU and
+  1 GB of RAM, plus a run with the CPU capped at 25% to mimic burstable VPS plans. The test drives the
+  app's own installer code, times every step, checks SSH access, config management, a repeated
+  install and the security audit, and collects the server state if anything fails or stalls.
+
+Run the end-to-end test locally with `tool/e2e_vm.sh start trixie` and
+`KITSUNE_E2E=127.0.0.1:2222:kitsune-ci flutter test test/e2e_install_test.dart`.
+
+### Screenshots
+
+The README screenshots are rendered from the real screens with demo data:
+
+```sh
+cd app
+KITSUNE_SCREENSHOTS=1 flutter test --update-goldens test/screenshots_test.dart
+```
+
+The **Screenshots** workflow does the same in CI.
+
+### Using the server scripts without the app
 
 ```sh
 cat > params.env <<'ENV'
@@ -122,7 +197,7 @@ Every parameter is optional; the full list is in [server/PROTOCOL.md](server/PRO
 Client configs are written to `out/` next to the parameter file; manage clients later with
 `kitsune-clients.sh` (installed to `/usr/local/lib/kitsune/`).
 
-## Security
+### Security
 
 See [SECURITY.md](SECURITY.md) for the security model and how to report a vulnerability.
 
