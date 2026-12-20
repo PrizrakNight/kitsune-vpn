@@ -74,7 +74,8 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
   bool _installerStopped = false;
 
   /// When the running step started, to offer a restart if it hangs.
-  DateTime? _stepStartedAt;
+  /// When the installer last showed any sign of progress: a new step or a new log line.
+  DateTime? _lastProgressAt;
   static const Duration _stuckAfter = Duration(minutes: 3);
 
   /// Set while waiting to re-attach to an installer that keeps running on the server.
@@ -244,13 +245,14 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
     switch (event) {
       case StepStarted(:final id, :final title):
         _reconnectAttempts = 0;
-        _stepStartedAt = DateTime.now();
+        _lastProgressAt = DateTime.now();
         setState(() {
           _rowFor(id, s.stepTitle(id, title)).status = StepStatus.running;
           _activity = '';
         });
         _updateNotification();
       case StepActivity(:final text):
+        _lastProgressAt = DateTime.now();
         setState(() {
           _activity = text;
           _log.add(text);
@@ -421,7 +423,7 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
   bool get _attemptRunning => _lastError != null && _connecting;
 
   bool get _isStuck {
-    final started = _stepStartedAt;
+    final started = _lastProgressAt;
     return started != null &&
         !_finished &&
         _steps.any((r) => r.status == StepStatus.running) &&

@@ -213,7 +213,7 @@ void main() {
       });
 
       testWidgets('server list', (tester) async {
-        await _pump(tester, const HomeScreen(), locale: locale, servers: _servers);
+        await _pump(tester, const HomeScreen(resumeInstall: false), locale: locale, servers: _servers);
         await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
         await tester.pump();
       });

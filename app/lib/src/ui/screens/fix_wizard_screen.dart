@@ -34,12 +34,19 @@ class FixWizardScreen extends StatefulWidget {
 }
 
 class _FixWizardScreenState extends State<FixWizardScreen> {
-  late final List<SecurityCheck> _issues = widget.report.fixable;
+  /// Fixable issues in report order, except that a reboot always comes last: after it the
+  /// server is unreachable for a while.
+  late final List<SecurityCheck> _issues = [
+    ...widget.report.fixable.where((c) => c.id != _rebootId),
+    ...widget.report.fixable.where((c) => c.id == _rebootId),
+  ];
+  static const String _rebootId = 'reboot_required';
   final List<SecurityCheck> _applied = [];
   int _index = 0;
   _Phase _phase = _Phase.idle;
   String _resultText = '';
   bool _reconnecting = false;
+  String _progress = '';
 
   SecurityCheck get _current => _issues[_index];
   bool get _isLast => _index == _issues.length - 1;
@@ -49,7 +56,10 @@ class _FixWizardScreenState extends State<FixWizardScreen> {
     final server = StoreScope.read(context).byId(widget.serverId);
     if (server == null) return;
     final check = _current;
-    setState(() => _phase = _Phase.applying);
+    setState(() {
+      _phase = _Phase.applying;
+      _progress = '';
+    });
     unawaited(showBackgroundTask(title: s.fixing, text: s.checkTitle(check)));
     try {
       final result = await widget.auditor.apply(
@@ -57,6 +67,11 @@ class _FixWizardScreenState extends State<FixWizardScreen> {
         check.id,
         onReconnecting: (value) {
           if (mounted) setState(() => _reconnecting = value);
+        },
+        onProgress: (line) {
+          if (!mounted || line == _progress) return;
+          setState(() => _progress = line);
+          unawaited(showBackgroundTask(title: s.fixing, text: line));
         },
       );
       if (!mounted) return;
@@ -142,6 +157,14 @@ class _FixWizardScreenState extends State<FixWizardScreen> {
               OutlinedButton(onPressed: _next, child: Text(_isLast ? s.seeResult : s.skip)),
             ],
             _Phase.applying => [
+              if (_progress.isNotEmpty && !_reconnecting)
+                Text(
+                  _progress,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyles.mono.copyWith(fontSize: 12),
+                ),
               FilledButton(
                 onPressed: null,
                 child: Row(
