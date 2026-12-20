@@ -198,6 +198,7 @@ run_step() { # $1 = title, $2 = function, $3 = 1 if the step may be skipped
 
 # ============================================================ steps
 step_preflight() {
+  relax_ssh_penalties
   [[ -r "$CLIENTS_SH" ]] || fail clients_script_missing "kitsune-clients.sh must be next to kitsune-setup.sh."
   [[ -r /etc/os-release ]] || fail os_unknown "Cannot detect the operating system."
   . /etc/os-release
@@ -330,6 +331,21 @@ step_secrets() {
     warnn no_domain "Without your own domain the camouflage is weaker. A self-steal domain is recommended."
   fi
   save_state
+}
+
+# OpenSSH 9.8+ refuses an address for up to 10 minutes after aborted or failed sign-ins. A phone
+# that reconnects after network changes trips it easily; fail2ban protects SSH instead.
+relax_ssh_penalties() {
+  grep -q '^persourcepenalties' <<<"$(sshd -T 2>/dev/null)" || return 0
+  local conf=/etc/ssh/sshd_config.d/00-kitsune-penalties.conf
+  grep -qiE '^\s*Include\s+/etc/ssh/sshd_config.d/' /etc/ssh/sshd_config || return 0
+  printf 'PerSourcePenalties no\n' >"$conf"
+  if sshd -t 2>/dev/null; then
+    systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+    note ssh_penalties_off "OpenSSH connection penalties turned off; fail2ban guards SSH"
+  else
+    rm -f "$conf"
+  fi
 }
 
 # Creates the client registry on the first install. Clients from an older install keep their

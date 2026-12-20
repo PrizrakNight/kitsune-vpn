@@ -37,4 +37,15 @@ if [ "$(id -u)" = 0 ] && printf '%s\n' "$CONF" | grep -qi '^pubkeyauthentication
     systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || service ssh reload 2>/dev/null
   fi
 fi
+# OpenSSH 9.8+ refuses an address after a few aborted sign-ins, which a reconnecting phone
+# triggers easily; the installer's fail2ban guards SSH instead.
+if [ "$(id -u)" = 0 ] && printf '%s\n' "$CONF" | grep -q '^persourcepenalties' \
+  && grep -qiE '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config.d/' /etc/ssh/sshd_config; then
+  printf 'PerSourcePenalties no\n' >/etc/ssh/sshd_config.d/00-kitsune-penalties.conf
+  if $SSHD -t 2>/dev/null; then
+    systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || service ssh reload 2>/dev/null
+  else
+    rm -f /etc/ssh/sshd_config.d/00-kitsune-penalties.conf
+  fi
+fi
 exit 0

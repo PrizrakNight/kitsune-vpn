@@ -61,7 +61,7 @@ jobs:
       - name: Start a disposable SSH server
         working-directory: .
         run: |
-          docker run -d --name sshd -p 2222:22 debian:12 bash -c '
+          docker run -d --name sshd -p 2222:22 debian:13 bash -c '
             apt-get update -qq &&
             apt-get install -y -qq openssh-server sudo jq iproute2 procps >/dev/null &&
             mkdir -p /run/sshd &&
