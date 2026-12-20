@@ -110,6 +110,8 @@ void main() {
       final socket = await Socket.connect(host, port);
       socket.destroy();
     }
+    // sshd's MaxStartups drops new connections while many unauthenticated ones are pending.
+    await Future<void>.delayed(const Duration(seconds: 3));
     final connection = await access.connect(server);
     connection.close();
   }, skip: skip);
