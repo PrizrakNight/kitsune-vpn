@@ -142,6 +142,10 @@ run_step() { # $1 = title, $2 = function, $3 = 1 if the step may be skipped
     printf '\n==== %s  %s\n' "$(date '+%F %T')" "$title" >>"$LOG"
     ( set -Eeo pipefail
       trap 'echo "!! Error on line $LINENO: $BASH_COMMAND" >&2' ERR
+      # shellcheck disable=SC2034
+      { trace_depth=$(( ${#FUNCNAME[@]} + 1 )); trace_sub=$BASH_SUBSHELL; }
+      set -T
+      trap '(( ${#FUNCNAME[@]} == trace_depth && BASH_SUBSHELL == trace_sub )) && printf "> %s\n" "$BASH_COMMAND" >&2' DEBUG
       "$fn" ) >>"$LOG" 2>&1 &
     pid=$!; start=$SECONDS; i=0; act=""
     cols=$(tput cols 2>/dev/null || echo 100); w=$(( cols - 22 )); (( w < 20 )) && w=20
