@@ -556,8 +556,15 @@ EOF
   save_state
 }
 
+# Ports sshd listens on, plus the one the app connected to: behind NAT or port forwarding
+# they differ, and closing either would lock the user out.
+ssh_ports() {
+  { echo "$SSH_PORT"; sshd -T 2>/dev/null | awk '$1=="port"{print $2}'; } | sort -un
+}
+
 step_firewall() {
-  ufw allow "$SSH_PORT/tcp"
+  local p
+  for p in $(ssh_ports); do ufw allow "$p/tcp"; done
   ufw allow "$XRAY_PORT/tcp"
   [[ "$ENABLE_HY" == 1 ]] && ufw allow "$HY_PORT/udp"
   [[ -n "$DOMAIN" ]] && ufw allow 80/tcp
@@ -570,7 +577,7 @@ step_hardening() {
   mkdir -p /etc/fail2ban/jail.d
   rm -f /etc/fail2ban/jail.d/protectedvpn.local
   printf '[DEFAULT]\nignoreip = 127.0.0.1/8 ::1\n\n[sshd]\nenabled = true\nbackend = systemd\nmode = normal\nport = %s\nmaxretry = 8\nfindtime = 10m\nbantime = 30m\n' \
-    "$SSH_PORT" >/etc/fail2ban/jail.d/kitsune.local
+    "$(ssh_ports | paste -sd, -)" >/etc/fail2ban/jail.d/kitsune.local
   systemctl enable --quiet fail2ban
   systemctl restart --no-block fail2ban || warnn fail2ban_failed "fail2ban did not start (not critical)."
   printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >/etc/apt/apt.conf.d/20auto-upgrades

@@ -27,8 +27,12 @@ enum SshFailure {
   /// The server is up but the SSH port does not answer (firewall or ban).
   sshBlocked,
 
-  /// The port answers, but SSH does not greet the client.
+  /// The port answers, but SSH stays silent: sshd or the whole server is hung or overloaded.
   noBanner,
+
+  /// The port answers, but SSH closes the connection without a greeting, as OpenSSH does for
+  /// an address it penalises after aborted or failed sign-ins.
+  sshRefused,
 
   /// SSH greeted the client but did not finish the key exchange or sign-in in time.
   timeout,
@@ -68,6 +72,7 @@ class SshException implements Exception {
     SshFailure.unreachable,
     SshFailure.sshBlocked,
     SshFailure.noBanner,
+    SshFailure.sshRefused,
     SshFailure.timeout,
     SshFailure.connectionLost,
     SshFailure.commandTimeout,
@@ -228,7 +233,8 @@ class SshConnection {
       stages.add(StageResult(stage, ok: false, elapsed: clock.elapsed, detail: '$e'));
       final failure = switch (e) {
         _ when hostKeyMismatch => SshFailure.hostKeyChanged,
-        _ when !greeted => SshFailure.noBanner,
+        TimeoutException() when !greeted => SshFailure.noBanner,
+        _ when !greeted => SshFailure.sshRefused,
         SSHAuthAbortError(:final message) when message.toLowerCase().contains('timed out') => SshFailure.timeout,
         SSHAuthAbortError() => SshFailure.connectionLost,
         SSHAuthError() => auth is PasswordAuth ? SshFailure.passwordRejected : SshFailure.authFailed,
