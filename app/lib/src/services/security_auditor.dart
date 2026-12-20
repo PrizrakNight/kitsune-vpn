@@ -135,7 +135,7 @@ class SecurityAuditor {
           connection?.close();
           connection = null;
           if (!e.isTransient) rethrow;
-          if (e.failure == SshFailure.noBanner) delay = _penaltyBackoff;
+          if (e.failure == SshFailure.sshRefused) delay = _penaltyBackoff;
           if (lostAt == null) {
             lostAt = DateTime.now();
             onReconnecting?.call(true);

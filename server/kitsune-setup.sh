@@ -97,6 +97,14 @@ warnn() { msg warn "$@"; }
 fail()  { msg error "$@"; exit 1; }
 uri()   { jq -rn --arg s "$1" '$s|@uri'; }
 # fetch_verified <url> <sha256> <destination>: download a file and check its SHA-256.
+# Latest release tag of GitHub repository $1, read from the release page redirect: the
+# GitHub API allows 60 anonymous requests an hour per address, which shared IPs run out of.
+latest_release() {
+  local url
+  url="$(curl -fsSIL -o /dev/null -w '%{url_effective}' --max-time 15 --retry 2 "https://github.com/$1/releases/latest" 2>/dev/null)" || return 0
+  [[ "$url" == */releases/tag/* ]] && printf '%s\n' "${url##*/releases/tag/}"
+}
+
 fetch_verified() {
   curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$3" "$1" || fail download_failed "Could not download $1" url="$1"
   echo "$2  $3" | sha256sum --check --status || { rm -f "$3"; fail checksum_mismatch "Checksum mismatch for $1" url="$1"; }
@@ -251,7 +259,8 @@ step_xray_install() {
   mkdir -p "$KITSUNE_LIB"
   fetch_verified "$XRAY_INSTALLER_URL" "$XRAY_INSTALLER_SHA256" "$inst"
   chmod 700 "$inst"
-  bash "$inst" install
+  local tag; tag="$(latest_release XTLS/Xray-core)"
+  if [[ "$tag" == v* ]]; then bash "$inst" install --version "$tag"; else bash "$inst" install; fi
   [[ -x "$XRAY_BIN" ]] || fail xray_install_failed "Xray was not installed."
   local version; version="$("$XRAY_BIN" version 2>/dev/null | awk 'NR==1')"
   note xray_version "$version" version="$(awk '{print $2}' <<<"$version")"
@@ -489,8 +498,8 @@ step_xray_config() {
 step_hysteria() {
   local inst bin arch tag; inst="$(mktemp)"; bin="$(mktemp)"
   case "$(uname -m)" in x86_64) arch=amd64 ;; *) arch=arm64 ;; esac
-  tag="$(curl -fsSL --retry 3 https://api.github.com/repos/apernet/hysteria/releases/latest | jq -r '.tag_name // empty')"
-  [[ "$tag" == app/v* ]] || fail download_failed "Could not find the latest Hysteria2 release." url="api.github.com"
+  tag="$(latest_release apernet/hysteria | sed 's|%2F|/|g')"
+  [[ "$tag" == app/v* ]] || fail download_failed "Could not find the latest Hysteria2 release." url="github.com/apernet/hysteria"
   local sum; sum="$(curl -fsSL --retry 3 "https://github.com/apernet/hysteria/releases/download/$tag/hashes.txt" \
     | awk -v f="build/hysteria-linux-$arch" '$2==f{print $1}')"
   [[ "$sum" =~ ^[0-9a-f]{64}$ ]] || fail download_failed "Could not read Hysteria2 release checksums." url="hashes.txt"
@@ -556,8 +565,15 @@ EOF
   save_state
 }
 
+# Ports sshd listens on, plus the one the app connected to: behind NAT or port forwarding
+# they differ, and closing either would lock the user out.
+ssh_ports() {
+  { echo "$SSH_PORT"; sshd -T 2>/dev/null | awk '$1=="port"{print $2}'; } | sort -un
+}
+
 step_firewall() {
-  ufw allow "$SSH_PORT/tcp"
+  local p
+  for p in $(ssh_ports); do ufw allow "$p/tcp"; done
   ufw allow "$XRAY_PORT/tcp"
   [[ "$ENABLE_HY" == 1 ]] && ufw allow "$HY_PORT/udp"
   [[ -n "$DOMAIN" ]] && ufw allow 80/tcp
@@ -570,7 +586,7 @@ step_hardening() {
   mkdir -p /etc/fail2ban/jail.d
   rm -f /etc/fail2ban/jail.d/protectedvpn.local
   printf '[DEFAULT]\nignoreip = 127.0.0.1/8 ::1\n\n[sshd]\nenabled = true\nbackend = systemd\nmode = normal\nport = %s\nmaxretry = 8\nfindtime = 10m\nbantime = 30m\n' \
-    "$SSH_PORT" >/etc/fail2ban/jail.d/kitsune.local
+    "$(ssh_ports | paste -sd, -)" >/etc/fail2ban/jail.d/kitsune.local
   systemctl enable --quiet fail2ban
   systemctl restart --no-block fail2ban || warnn fail2ban_failed "fail2ban did not start (not critical)."
   printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >/etc/apt/apt.conf.d/20auto-upgrades
@@ -646,9 +662,13 @@ step_verify() {
   if systemctl is-active --quiet xray; then add_verify ok svc_xray "Xray service is running"
   else add_verify fail svc_xray_down "Xray service is not running"; bad=1; fi
 
+  # Behind NAT the public address is not on this machine and may not loop back to it.
+  local target="$SERVER_IP"
+  grep -qF " $SERVER_IP/" <<<"$(ip -o addr show)" || target=127.0.0.1
+
   # 1) Real VLESS + XHTTP + REALITY tunnel through a temporary Xray client on the server
   cfg="$(mktemp --suffix=.json)"
-  jq -n --arg ip "$SERVER_IP" --argjson port "$XRAY_PORT" --arg id "$uuid0" --arg sni "$SNI" \
+  jq -n --arg ip "$target" --argjson port "$XRAY_PORT" --arg id "$uuid0" --arg sni "$SNI" \
         --arg pbk "$PUBLIC_KEY" --arg sid "$SHORT_ID" --arg path "$XHTTP_PATH" '
   { log:{loglevel:"warning"},
     inbounds:[{listen:"127.0.0.1",port:10808,protocol:"socks",settings:{udp:false}}],
@@ -696,7 +716,7 @@ step_verify() {
     if systemctl is-active --quiet hysteria-server; then
       cfg="$(mktemp --suffix=.yaml)"
       {
-        echo "server: $SERVER_IP:$HY_PORT"; echo "auth: $id0:$pass0"
+        echo "server: $target:$HY_PORT"; echo "auth: $id0:$pass0"
         echo "tls:"; echo "  sni: $HY_SNI"; echo "  insecure: $([[ "$HY_INSECURE" == 1 ]] && echo true || echo false)"
         [[ "$HY_OBFS" == 1 ]] && { echo "obfs:"; echo "  type: salamander"; echo "  salamander:"; echo "    password: $HY_OBFS_PASS"; }
         echo "socks5:"; echo "  listen: 127.0.0.1:10809"
