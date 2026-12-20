@@ -150,8 +150,11 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
     _clock
       ..reset()
       ..start();
-    await _subscription?.cancel();
+    final previous = _subscription;
+    _subscription = null;
     _connection?.close();
+    _connection = null;
+    unawaited(previous?.cancel());
 
     try {
       final connection = await widget.access.connect(
