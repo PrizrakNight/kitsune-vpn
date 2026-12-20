@@ -24,6 +24,7 @@ class Installer {
     Set<String> skipSteps = const {},
   }) async {
     await connection.ensureRoot();
+    await stop(connection);
     const dir = RemoteScripts.workDir;
     await RemoteScripts.upload(connection, [RemoteScripts.setup, RemoteScripts.clients]);
     await connection.upload(
@@ -34,6 +35,18 @@ class Installer {
         ': > $_events; setsid nohup bash ${RemoteScripts.setup} $_params > $_events 2>&1 < /dev/null & echo \$! > $_pid';
     final result = await connection.run('cd $dir && ${connection.asRoot('sh -c ${shellQuote(launch)}')}');
     if (!result.ok) throw SshException(SshFailure.connectionLost, result.stderr);
+  }
+
+  /// Stops an installer that is still running, together with the commands it started.
+  Future<void> stop(SshConnection connection) async {
+    const script =
+        'P=\$(cat $_pid 2>/dev/null); [ -n "\$P" ] && [ -d "/proc/\$P" ] || exit 0; '
+        'kill -TERM -- -\$P 2>/dev/null || kill -TERM \$P 2>/dev/null; '
+        'for i in 1 2 3 4 5 6 7 8 9 10; do [ -d "/proc/\$P" ] || exit 0; sleep 0.5; done; '
+        'kill -KILL -- -\$P 2>/dev/null || kill -KILL \$P 2>/dev/null; exit 0';
+    await connection.run(
+      'cd ${RemoteScripts.workDir} 2>/dev/null && ${connection.asRoot('sh -c ${shellQuote(script)}')}',
+    );
   }
 
   /// Whether an installation process is still running on the server.

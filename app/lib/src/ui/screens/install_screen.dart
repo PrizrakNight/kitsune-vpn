@@ -67,6 +67,10 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
   bool _finished = false;
   bool _installerStopped = false;
 
+  /// When the running step started, to offer a restart if it hangs.
+  DateTime? _stepStartedAt;
+  static const Duration _stuckAfter = Duration(minutes: 3);
+
   /// Set while waiting to re-attach to an installer that keeps running on the server.
   Timer? _reconnectTimer;
   int _reconnectAttempts = 0;
@@ -207,6 +211,7 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
     switch (event) {
       case StepStarted(:final id, :final title):
         _reconnectAttempts = 0;
+        _stepStartedAt = DateTime.now();
         setState(() {
           _rowFor(id, s.stepTitle(id, title)).status = StepStatus.running;
           _activity = '';
@@ -346,12 +351,46 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
             if (_failure == null && _connectionError == null) ...[
               const SizedBox(height: 14),
               Text(s.minimizeNote, textAlign: TextAlign.center, style: TextStyles.caption),
+              if (_isStuck) ...[
+                const SizedBox(height: 14),
+                InfoBanner(text: s.stepTakesLong, icon: Icons.hourglass_bottom, tone: Tone.warning),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _confirmRestart,
+                  icon: const Icon(Icons.restart_alt),
+                  label: Text(s.restartInstall),
+                ),
+              ],
             ],
           ],
         ),
       ),
       bottomNavigationBar: BottomActions(children: _actions(s, done)),
     );
+  }
+
+  bool get _isStuck {
+    final started = _stepStartedAt;
+    return started != null &&
+        !_finished &&
+        _steps.any((r) => r.status == StepStatus.running) &&
+        DateTime.now().difference(started) > _stuckAfter;
+  }
+
+  Future<void> _confirmRestart() async {
+    final s = AppStrings.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(s.restartInstall, style: TextStyles.title),
+        content: Text(s.restartInstallConfirm, style: TextStyles.body),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(s.cancel)),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(s.restartInstall)),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) await _run(start: true);
   }
 
   List<Widget> _actions(AppStrings s, int done) {

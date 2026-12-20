@@ -263,6 +263,13 @@ class RuStrings extends AppStrings {
   @override
   String get reconnecting => 'Переподключаемся…';
   @override
+  String get stepTakesLong => 'Этот шаг идёт дольше обычного. Он может ещё завершиться, а может, сервер завис.';
+  @override
+  String get restartInstall => 'Перезапустить установку';
+  @override
+  String get restartInstallConfirm =>
+      'Текущий запуск будет остановлен и начнётся заново. Пройденные шаги повторятся быстро, ключи и конфиги сохранятся.';
+  @override
   String get installerStopped => 'Установщик остановился, не закончив. Запустите снова: пройденные шаги сохранятся.';
   @override
   String get connectionLostTitle => 'Связь потеряна';
@@ -610,7 +617,7 @@ class RuStrings extends AppStrings {
     'keys_removed': 'Удалено ключей: {count}. Копия файла сохранена.',
     'firewall_on': 'Файрвол включён: SSH и VPN открыты.',
     'ports_closed': 'Закрыто в файрволе: {ports}.',
-    'fail2ban_on': 'fail2ban включён: 5 неудачных попыток — бан на час.',
+    'fail2ban_on': 'fail2ban включён: 8 неудачных попыток за 10 минут — бан на 30 минут.',
     'auto_updates_on': 'Обновления безопасности будут ставиться автоматически.',
     'updated': 'Обновления установлены.',
     'rebooting': 'Сервер перезагружается. VPN вернётся примерно через минуту.',

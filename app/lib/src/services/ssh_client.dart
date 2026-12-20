@@ -117,6 +117,10 @@ class SshConnection {
     } on Object catch (e) {
       unawaited(client.close());
       if (hostKeyMismatch) throw const SshException(SshFailure.hostKeyChanged);
+      if (e is SSHAuthAbortError) {
+        final timedOut = e.message.toLowerCase().contains('timed out');
+        throw SshException(timedOut ? SshFailure.timeout : SshFailure.connectionLost, '$e');
+      }
       if (e is SSHAuthError) throw SshException(SshFailure.authFailed, '$e');
       if (e is TimeoutException) throw const SshException(SshFailure.timeout);
       throw SshException(SshFailure.unreachable, '$e');
