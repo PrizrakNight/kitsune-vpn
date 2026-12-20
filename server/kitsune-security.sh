@@ -43,6 +43,11 @@ out_ok() {
 out_fail() { printf '{"ok":false,"id":%s,"code":%s,"error":%s}\n' "$(jstr "$ID")" "$(jstr "$1")" "$(jstr "$2")"; exit 1; }
 
 JOBS="$STATE/jobs"
+# The last meaningful line a running fix wrote to its log, such as the package being set up.
+job_progress() {
+  tail -c 2000 "$JOBS/$ID.log" 2>/dev/null | tr '\r' '\n' | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' \
+    | grep -av -e '^[[:space:]]*$' -e '^debconf' | tail -n1 | cut -c1-120
+}
 job_running() { local p; p="$(cat "$JOBS/$ID.pid" 2>/dev/null)" && [[ -n "$p" && -d "/proc/$p" ]]; }
 
 # ---------------------------------------------------------------- facts
@@ -309,9 +314,30 @@ fix_auto_updates() {
   printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >"$f"
   out_ok auto_updates_on "Security updates will be installed automatically."
 }
+# Whether a package manager is working right now. unattended-upgrade-shutdown, which idles
+# all the time, does not count.
+package_manager_busy() {
+  pgrep -x apt-get >/dev/null || pgrep -x apt >/dev/null || pgrep -x dpkg >/dev/null \
+    || pgrep -f 'apt\.systemd\.daily|/usr/bin/unattended-upgrade( |$)' >/dev/null
+}
+
+# Stops the system's own scheduled upgrade, which would otherwise hold the package lock for
+# a long time on a fresh server, and waits until the lock is free.
+wait_for_package_lock() {
+  timeout 30 systemctl stop apt-daily.service apt-daily-upgrade.service >/dev/null 2>&1 || true
+  local waited=0
+  while package_manager_busy; do
+    (( waited % 15 == 0 )) && echo "Waiting for another package manager to finish (${waited} s)" >&2
+    (( waited >= 1200 )) && return 1
+    sleep 3; waited=$((waited + 3))
+  done
+}
+
 fix_pending_updates() {
   end_rb
-  local apt=(-o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
+  local apt=(-o DPkg::Lock::Timeout=1200 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold
+    -o Dpkg::Progress-Fancy=0)
+  wait_for_package_lock || out_fail package_lock_busy "Another package manager has been busy for 20 minutes. Try again later."
   dpkg --configure -a --force-confdef --force-confold >&2 || true
   apt-get "${apt[@]}" update -qq >&2
   apt-get "${apt[@]}" -y -f install >&2 || true
@@ -401,7 +427,8 @@ case "$CMD" in
     printf '{"ok":true,"id":%s,"state":"running"}\n' "$(jstr "$ID")" ;;
   status)
     [[ "$ID" =~ ^[a-z_]+$ ]] || out_fail bad_id "Invalid id"
-    if job_running; then printf '{"ok":true,"id":%s,"state":"running"}\n' "$(jstr "$ID")"
+    if job_running; then
+      printf '{"ok":true,"id":%s,"state":"running","progress":%s}\n' "$(jstr "$ID")" "$(jstr "$(job_progress)")"
     elif [[ -s "$JOBS/$ID.out" ]] && result="$(grep '^{' "$JOBS/$ID.out" | tail -n1)" && [[ -n "$result" ]]; then
       printf '{"ok":true,"id":%s,"state":"done","result":%s}\n' "$(jstr "$ID")" "$result"
     else printf '{"ok":true,"id":%s,"state":"unknown"}\n' "$(jstr "$ID")"; fi ;;
