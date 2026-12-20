@@ -61,7 +61,7 @@ jobs:
       - name: Start a disposable SSH server
         working-directory: .
         run: |
-          docker run -d --name sshd -p 2222:22 debian:12 bash -c '
+          docker run -d --name sshd -p 2222:22 debian:13 bash -c '
             apt-get update -qq &&
             apt-get install -y -qq openssh-server sudo jq iproute2 procps >/dev/null &&
             mkdir -p /run/sshd &&
@@ -86,6 +86,13 @@ jobs:
         env:
           KITSUNE_TEST_SSH: 127.0.0.1:2222:kitsune-ci
         run: flutter test
+
+      - name: Show SSH server state
+        if: ${{ failure() }}
+        working-directory: .
+        run: |
+          docker exec sshd sh -c 'sshd -T | grep -i penalt; ls -l /etc/ssh/sshd_config.d; cat /run/sshd.pid' || true
+          docker logs sshd 2>&1 | tail -n 80
 
       - name: Check formatting
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}

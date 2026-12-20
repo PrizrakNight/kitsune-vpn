@@ -104,6 +104,16 @@ void main() {
     );
   }, skip: skip);
 
+  test('aborted connections do not lock the phone out of SSH', () async {
+    final server = await access.addWithPassword(host: host, port: port, username: 'root', password: password);
+    for (var i = 0; i < 20; i++) {
+      final socket = await Socket.connect(host, port);
+      socket.destroy();
+    }
+    final connection = await access.connect(server);
+    connection.close();
+  }, skip: skip);
+
   test('security audit returns a score', () async {
     final server = await access.addWithPassword(host: host, port: port, username: 'root', password: password);
     final report = await const SecurityAuditor().audit(server);

@@ -11,7 +11,6 @@ String errorText(AppStrings s, Object error) => switch (error) {
   SshException(failure: SshFailure.refused) => s.errRefused,
   SshException(failure: SshFailure.sshBlocked) => s.errSshBlocked,
   SshException(failure: SshFailure.noBanner) => s.errNoBanner,
-  SshException(failure: SshFailure.notSsh) => s.errNotSsh,
   SshException(failure: SshFailure.timeout) => s.errTimeout,
   SshException(failure: SshFailure.passwordRejected) => s.errPasswordRejected,
   SshException(failure: SshFailure.authFailed) => s.errAuthFailed,

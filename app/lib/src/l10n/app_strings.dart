@@ -101,7 +101,6 @@ abstract class AppStrings {
   String get errRefused;
   String get errSshBlocked;
   String get errNoBanner;
-  String get errNotSsh;
   String get errPasswordRejected;
   String get errCommandTimeout;
   String get errUnreachable;

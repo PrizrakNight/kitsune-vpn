@@ -38,6 +38,9 @@ class SecurityAuditor {
 
   static const Duration _pollInterval = Duration(seconds: 2);
 
+  /// Wait after SSH refused the connection, so that retries do not extend OpenSSH's penalty.
+  static const Duration _penaltyBackoff = Duration(seconds: 60);
+
   /// How long a fix keeps waiting for the server to become reachable again.
   static const Duration _reconnectTimeout = Duration(minutes: 15);
 
@@ -111,6 +114,7 @@ class SecurityAuditor {
     DateTime? lostAt;
     try {
       while (true) {
+        var delay = _pollInterval;
         try {
           final fresh = connection == null;
           connection ??= await _open(server);
@@ -131,6 +135,7 @@ class SecurityAuditor {
           connection?.close();
           connection = null;
           if (!e.isTransient) rethrow;
+          if (e.failure == SshFailure.noBanner) delay = _penaltyBackoff;
           if (lostAt == null) {
             lostAt = DateTime.now();
             onReconnecting?.call(true);
@@ -138,7 +143,7 @@ class SecurityAuditor {
             rethrow;
           }
         }
-        await Future<void>.delayed(_pollInterval);
+        await Future<void>.delayed(delay);
       }
     } finally {
       connection?.close();
