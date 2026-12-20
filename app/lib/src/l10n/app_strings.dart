@@ -165,6 +165,7 @@ abstract class AppStrings {
   String get retryingAutomatically;
   String retryingNow(String stage);
   String get waitingForInstaller;
+  String get details;
   String get diagnostics;
   String get diagnosticsNote;
   String get stepTakesLong;

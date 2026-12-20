@@ -32,11 +32,32 @@ class ClientManager {
   }
 
   /// Creates a client called [name] that stops working at [expires], or never when `null`.
-  Future<ClientProfile> add(Server server, String name, {DateTime? expires}) => _withRoot(server, (c) async {
+  ///
+  /// When the connection drops before the answer arrives, the server may still have created
+  /// the client: it is looked up by name over a new connection before the error is reported.
+  Future<ClientProfile> add(Server server, String name, {DateTime? expires}) async {
     final seconds = expires == null ? 0 : expires.millisecondsSinceEpoch ~/ 1000;
-    final json = await RemoteScripts.runJsonOk(c, RemoteScripts.clients, ['add', name, '$seconds']);
-    return ClientProfile.fromJson(json['client'] as Map<String, Object?>? ?? const {});
-  });
+    final startedAt = DateTime.now().subtract(const Duration(minutes: 1));
+    try {
+      return await _withRoot(server, (c) async {
+        final json = await RemoteScripts.runJsonOk(c, RemoteScripts.clients, ['add', name, '$seconds']);
+        return ClientProfile.fromJson(json['client'] as Map<String, Object?>? ?? const {});
+      });
+    } on SshException catch (e) {
+      if (!e.isTransient) rethrow;
+      final ServerSummary summary;
+      try {
+        summary = await list(server);
+      } on Object {
+        throw e;
+      }
+      for (final client in summary.activeClients) {
+        final created = client.created;
+        if (client.name == name && (created == null || created.isAfter(startedAt))) return client;
+      }
+      rethrow;
+    }
+  }
 
   /// Deletes the client [id] and cuts its access.
   Future<void> revoke(Server server, String id) =>

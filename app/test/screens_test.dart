@@ -74,8 +74,12 @@ class _FakeAuditor extends SecurityAuditor {
   }
 
   @override
-  Future<FixResult> apply(Server server, String id, {void Function(bool reconnecting)? onReconnecting}) async =>
-      _fixResult;
+  Future<FixResult> apply(
+    Server server,
+    String id, {
+    void Function(bool reconnecting)? onReconnecting,
+    void Function(String line)? onProgress,
+  }) async => _fixResult;
 
   @override
   Future<FixResult> undo(Server server, String id) async => _fixResult;
@@ -213,7 +217,7 @@ void main() {
       });
 
       testWidgets('server list', (tester) async {
-        await _pump(tester, const HomeScreen(), locale: locale, servers: _servers);
+        await _pump(tester, const HomeScreen(resumeInstall: false), locale: locale, servers: _servers);
         await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
         await tester.pump();
       });

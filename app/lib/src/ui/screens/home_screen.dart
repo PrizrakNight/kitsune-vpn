@@ -18,7 +18,10 @@ import 'server_screen.dart';
 
 /// Entry screen: onboarding when empty, otherwise the list of servers.
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.resumeInstall = true});
+
+  /// Whether an install that was running when the app was closed opens again on launch.
+  final bool resumeInstall;
 
   @override
   Widget build(BuildContext context) {
@@ -27,12 +30,36 @@ class HomeScreen extends StatelessWidget {
       return const Scaffold(body: Center(child: KitsuneLogo(size: 72)));
     }
     if (store.servers.isEmpty) return const OnboardingView();
-    return const _ServerList();
+    return _ServerList(resumeInstall: resumeInstall);
   }
 }
 
-class _ServerList extends StatelessWidget {
-  const _ServerList();
+class _ServerList extends StatefulWidget {
+  const _ServerList({required this.resumeInstall});
+
+  final bool resumeInstall;
+
+  @override
+  State<_ServerList> createState() => _ServerListState();
+}
+
+class _ServerListState extends State<_ServerList> {
+  /// Set once the app has reopened an unfinished install, so it happens only after a launch.
+  static bool _resumedInstall = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _resumeInstall());
+  }
+
+  /// Brings back the progress of an install that was running when the app was closed.
+  void _resumeInstall() {
+    if (!widget.resumeInstall || _resumedInstall || !mounted) return;
+    _resumedInstall = true;
+    final installing = StoreScope.read(context).servers.where((x) => x.status == ServerStatus.installing);
+    if (installing.length == 1) openScreen(context, InstallScreen(serverId: installing.first.id, attach: true));
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -82,7 +82,15 @@ class SecurityAuditor {
   /// A dropped connection does not stop the fix: the server keeps working while this method
   /// reconnects, reporting `true` to [onReconnecting] meanwhile. Risky fixes are confirmed
   /// only after a fresh connection succeeds.
-  Future<FixResult> apply(Server server, String id, {void Function(bool reconnecting)? onReconnecting}) async {
+  ///
+  /// While the fix runs, [onProgress] receives the last line it wrote, such as the package
+  /// being installed.
+  Future<FixResult> apply(
+    Server server,
+    String id, {
+    void Function(bool reconnecting)? onReconnecting,
+    void Function(String line)? onProgress,
+  }) async {
     Object? startError;
     try {
       final started = await _withConnection(server, (c) => _invoke(c, server, 'start', id));
@@ -91,7 +99,7 @@ class SecurityAuditor {
       startError = e;
     }
 
-    final result = await _waitForResult(server, id, startError, onReconnecting);
+    final result = await _waitForResult(server, id, startError, onReconnecting, onProgress);
     if (!result.ok || !result.needsConfirm) return result;
     try {
       await _withConnection(server, (c) => _invoke(c, server, 'confirm', id));
@@ -109,6 +117,7 @@ class SecurityAuditor {
     String id,
     Object? startError,
     void Function(bool reconnecting)? onReconnecting,
+    void Function(String line)? onProgress,
   ) async {
     SshConnection? connection;
     DateTime? lostAt;
@@ -125,7 +134,8 @@ class SecurityAuditor {
           }
           switch (status['state']) {
             case 'running':
-              break;
+              final progress = status['progress'];
+              if (progress is String && progress.isNotEmpty) onProgress?.call(progress);
             case 'done':
               return FixResult.fromJson(status['result'] as Map<String, Object?>? ?? const {});
             default:

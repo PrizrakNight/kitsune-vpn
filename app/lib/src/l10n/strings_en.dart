@@ -312,6 +312,8 @@ class EnStrings extends AppStrings {
   @override
   String get waitingForInstaller => 'Connected. Waiting for the installer…';
   @override
+  String get details => 'Details';
+  @override
   String get diagnostics => 'Diagnostics';
   @override
   String get diagnosticsNote => 'Each step of connecting to the server and how long it took.';
@@ -369,6 +371,17 @@ class EnStrings extends AppStrings {
     'fail2ban_failed': 'fail2ban did not start (not critical).',
     'sshd_test_failed': 'sshd rejected the change; password sign-in stays enabled.',
     'no_sshd_include': 'sshd_config has no include directory; password sign-in stays enabled.',
+    'resources': 'CPU: {cpus}, memory: {ram_mb} MB, swap: {swap_mb} MB, free disk: {disk_free_mb} MB',
+    'os_too_old': 'This system is too old: {os}. Debian 11+ or Ubuntu 20.04+ is required.',
+    'container_vps': 'This VPS is a {virt} container: the firewall and TCP BBR may not work. A KVM VPS is recommended.',
+    'disk_full': 'Only {disk_free_mb} MB of disk space is free; at least 1.2 GB is needed.',
+    'ram_too_low': 'The server has {ram_mb} MB of memory; at least 512 MB is needed.',
+    'ram_low': 'Only {ram_mb} MB of memory: the install will be slower than usual.',
+    'cpu_throttled': 'The hosting gives this server only part of a CPU core right now ({steal}% is taken away). The install may take 10-20 minutes; Kitsune keeps waiting.',
+    'swap_added': 'Added a 1 GB swap file so the server does not run out of memory.',
+    'apt_busy': 'The system\'s own updates are still running; the install continues anyway.',
+    'apt_waited': 'Waited {seconds} s for the system\'s own updates to finish.',
+    'ssh_penalties_off': 'OpenSSH connection penalties turned off; fail2ban guards SSH.',
     'ip': 'Public IP: {ip}',
     'keys_new': 'New REALITY keys generated',
     'keys_reused': 'Saved keys reused, links stay the same',
@@ -693,6 +706,7 @@ class EnStrings extends AppStrings {
     'undone': 'Change undone.',
     'unknown_command': 'The server script is outdated. Update the app and try again.',
     'unknown_fix': 'The server script is outdated. Update the app and try again.',
+    'package_lock_busy': 'Another package manager has been busy for 20 minutes. Try again later.',
     'upgrade_failed': 'The updates could not be installed. Try again in a few minutes.',
     'would_lock_out': 'No keys would be left, so nothing was removed to keep your access.',
     'xray_rejected': 'Xray rejected the new config, so nothing was changed.',
