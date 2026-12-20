@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
@@ -28,9 +29,6 @@ enum SshFailure {
 
   /// The port answers, but SSH does not greet the client.
   noBanner,
-
-  /// Something other than SSH listens on the port.
-  notSsh,
 
   /// SSH greeted the client but did not finish the key exchange or sign-in in time.
   timeout,
@@ -155,27 +153,51 @@ class SshConnection {
       throw SshException(SshFailure.keyInvalid, '$e');
     }
 
-    final (verdict, stages) = await ConnectionProbe.run(host, port, onStage: onStage);
-    final probeFailure = switch (verdict) {
-      ProbeVerdict.sshReady => null,
-      ProbeVerdict.noNetwork => SshFailure.noNetwork,
-      ProbeVerdict.hostNotFound => SshFailure.hostNotFound,
-      ProbeVerdict.refused => SshFailure.refused,
-      ProbeVerdict.sshBlocked => SshFailure.sshBlocked,
-      ProbeVerdict.noResponse => SshFailure.unreachable,
-      ProbeVerdict.noBanner => SshFailure.noBanner,
-      ProbeVerdict.notSsh => SshFailure.notSsh,
-    };
-    if (probeFailure != null) throw SshException(probeFailure, stages.last.detail, stages);
-
-    onStage?.call(ConnectStage.handshake);
+    final stages = <StageResult>[];
     final clock = Stopwatch()..start();
-    final SSHSocket socket;
-    try {
-      socket = await SSHSocket.connect(host, port, timeout: _connectTimeout);
-    } on Object catch (e) {
-      throw SshException(SshFailure.connectionLost, '$e', stages);
+
+    onStage?.call(ConnectStage.resolve);
+    final (address, resolveFailure, resolved) = await ConnectionProbe.resolve(host);
+    stages.add(StageResult(ConnectStage.resolve, ok: address != null, elapsed: clock.elapsed, detail: resolved));
+    if (address == null) {
+      throw SshException(
+        resolveFailure == ProbeVerdict.noNetwork ? SshFailure.noNetwork : SshFailure.hostNotFound,
+        resolved,
+        stages,
+      );
     }
+
+    onStage?.call(ConnectStage.tcp);
+    clock.reset();
+    final Socket raw;
+    try {
+      raw = await Socket.connect(address, port, timeout: _connectTimeout);
+    } on SocketException catch (e) {
+      final detail = ConnectionProbe.describe(e);
+      stages.add(StageResult(ConnectStage.tcp, ok: false, elapsed: clock.elapsed, detail: detail));
+      final failure = switch (await ConnectionProbe.classifyTcpFailure(e, address)) {
+        ProbeVerdict.noNetwork => SshFailure.noNetwork,
+        ProbeVerdict.hostNotFound => SshFailure.hostNotFound,
+        ProbeVerdict.refused => SshFailure.refused,
+        ProbeVerdict.sshBlocked => SshFailure.sshBlocked,
+        ProbeVerdict.noResponse => SshFailure.unreachable,
+      };
+      throw SshException(failure, detail, stages);
+    }
+    stages.add(StageResult(ConnectStage.tcp, ok: true, elapsed: clock.elapsed));
+
+    onStage?.call(ConnectStage.banner);
+    clock.reset();
+    var greeted = false;
+    final socket = _ObservedSocket(
+      raw,
+      onFirstData: () {
+        greeted = true;
+        stages.add(StageResult(ConnectStage.banner, ok: true, elapsed: clock.elapsed));
+        clock.reset();
+        onStage?.call(ConnectStage.handshake);
+      },
+    );
 
     String? seenFingerprint;
     var hostKeyMismatch = false;
@@ -201,10 +223,15 @@ class SshConnection {
       await client.authenticated.timeout(_handshakeTimeout);
     } on Object catch (e) {
       unawaited(client.close());
-      final stage = seenFingerprint == null ? ConnectStage.handshake : ConnectStage.auth;
+      final stage = !greeted
+          ? ConnectStage.banner
+          : seenFingerprint == null
+          ? ConnectStage.handshake
+          : ConnectStage.auth;
       stages.add(StageResult(stage, ok: false, elapsed: clock.elapsed, detail: '$e'));
       final failure = switch (e) {
         _ when hostKeyMismatch => SshFailure.hostKeyChanged,
+        _ when !greeted => SshFailure.noBanner,
         SSHAuthAbortError(:final message) when message.toLowerCase().contains('timed out') => SshFailure.timeout,
         SSHAuthAbortError() => SshFailure.connectionLost,
         SSHAuthError() => auth is PasswordAuth ? SshFailure.passwordRejected : SshFailure.authFailed,
@@ -285,4 +312,35 @@ class SshConnection {
   void close() => _client.close();
 
   static String _hex(Uint8List bytes) => bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+}
+
+/// A socket for [SSHClient] that reports when the server sends its first bytes (the SSH banner).
+class _ObservedSocket implements SSHSocket {
+  _ObservedSocket(this._socket, {required void Function() onFirstData}) : _onFirstData = onFirstData;
+
+  final Socket _socket;
+  void Function()? _onFirstData;
+
+  @override
+  late final Stream<Uint8List> stream = _socket.map((chunk) {
+    final callback = _onFirstData;
+    _onFirstData = null;
+    callback?.call();
+    return chunk;
+  });
+
+  @override
+  StreamSink<List<int>> get sink => _socket;
+
+  @override
+  Future<void> get done => _socket.done;
+
+  @override
+  Future<void> close() => _socket.close();
+
+  @override
+  void destroy() => _socket.destroy();
+
+  @override
+  Future<void> flush() => _socket.flush();
 }
