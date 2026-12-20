@@ -72,6 +72,10 @@ Error codes: `os_unknown`, `os_unsupported`, `arch_unsupported`, `no_public_ip`,
 `hy_not_running`, `client_config_rejected`, `clients_failed`, `clients_script_missing`, `download_failed`,
 `checksum_mismatch`, `tunnel_failed`.
 
+The ad and routing lists (`geosite.dat`, `geoip.dat`) are refreshed daily by `kitsune-geodata.timer`
+through the pinned Xray installer, which checks their SHA-256; Xray and Hysteria2 restart only when the
+lists changed.
+
 Clients are created only on the first install; later installs keep the registry untouched. A server set
 up before the registry existed keeps its clients and their credentials.
 

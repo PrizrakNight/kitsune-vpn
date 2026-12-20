@@ -287,6 +287,8 @@ class RuStrings extends AppStrings {
 
   @override
   Map<String, String> get noteTemplates => const {
+    'geodata_updated': 'Списки обновлены (реклама, страны)',
+    'geodata_stale': 'Не удалось обновить списки; используются встроенные в Xray',
     'os_unknown': 'Не удалось определить операционную систему.',
     'os_unsupported': 'Нужен Debian или Ubuntu, а на сервере: {os}.',
     'arch_unsupported': 'Архитектура процессора не поддерживается: {arch}.',
@@ -497,6 +499,7 @@ class RuStrings extends AppStrings {
 
   @override
   Map<String, String> get checkIssueTitles => const {
+    'geodata': 'Спискам рекламы {days} дн.',
     'ssh_password': 'Вход по паролю разрешён',
     'foreign_keys': 'Другие SSH-ключи: {count}',
     'firewall': 'Файрвол выключен',
@@ -517,6 +520,7 @@ class RuStrings extends AppStrings {
 
   @override
   Map<String, String> get checkIssueDetails => const {
+    'geodata': 'Новые рекламные домены не блокируются, пока списки не обновлены. На серверах, настроенных этой версией, они обновляются ежедневно; для старых нужна переустановка.',
     'ssh_password': 'Пароли подбирают боты круглые сутки. Вход по ключу у вас уже есть — пароль можно запретить.',
     'foreign_keys': 'Кроме этого телефона, сервер принимает ключи: {keys}. Оставьте знакомые, например ключ компьютера; по незнакомым можно войти в обход вас.',
     'firewall': 'Любой сервис на сервере виден из интернета. UFW оставит открытыми только SSH и VPN.',
@@ -538,6 +542,7 @@ class RuStrings extends AppStrings {
 
   @override
   Map<String, String> get checkOkTitles => const {
+    'geodata': 'Списки рекламы свежие',
     'ssh_password': 'Вход только по ключу',
     'foreign_keys': 'Других ключей нет',
     'firewall': 'Файрвол активен',
@@ -581,6 +586,7 @@ class RuStrings extends AppStrings {
 
   @override
   Map<String, String> get fixDescriptions => const {
+    'geodata': 'Скачаем свежие списки рекламы и маршрутизации.',
     'ssh_password': 'Отключим вход в SSH по паролю. Ваш ключ продолжит работать.',
     'foreign_keys': 'Удалим все ключи, кроме ключа этого телефона. Резервная копия останется на сервере.',
     'firewall': 'Включим UFW и оставим открытыми только SSH и порты VPN.',
@@ -598,6 +604,8 @@ class RuStrings extends AppStrings {
 
   @override
   Map<String, String> get fixResults => const {
+    'geodata_updated': 'Списки рекламы и маршрутизации обновлены.',
+    'geodata_failed': 'Не удалось скачать списки. Повторите позже.',
     'ssh_password_off': 'Вход по паролю запрещён. Вход по ключу проверен.',
     'keys_removed': 'Удалено ключей: {count}. Копия файла сохранена.',
     'firewall_on': 'Файрвол включён: SSH и VPN открыты.',

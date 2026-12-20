@@ -24,6 +24,7 @@ IFS=',' read -r -a CLIENT_LIST <<<"$CLIENTS"
 IFS=',' read -r -a TEST_LIST <<<"$TEST_SITES"
 
 STATE_DIR=/etc/kitsune
+KITSUNE_LIB=/usr/local/lib/kitsune
 REGISTRY="$STATE_DIR/clients.json"
 SERVER_ENV="$STATE_DIR/server.env"
 CLIENTS_SH="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/kitsune-clients.sh"
@@ -234,12 +235,40 @@ EOF
 }
 
 step_xray_install() {
-  local inst; inst="$(mktemp)"
+  local inst="$KITSUNE_LIB/xray-install.sh"
+  mkdir -p "$KITSUNE_LIB"
   fetch_verified "$XRAY_INSTALLER_URL" "$XRAY_INSTALLER_SHA256" "$inst"
+  chmod 700 "$inst"
   bash "$inst" install
-  rm -f "$inst"
   [[ -x "$XRAY_BIN" ]] || fail xray_install_failed "Xray was not installed."
   note xray_version "$($XRAY_BIN version | head -n1)" version="$($XRAY_BIN version | head -n1 | awk '{print $2}')"
+  install_geodata_updater
+  if "$KITSUNE_LIB/update-geodata.sh"; then
+    note geodata_updated "Rule lists updated (ads, countries)"
+  else
+    warnn geodata_stale "Rule lists could not be updated; the ones bundled with Xray are used"
+  fi
+}
+
+# Daily refresh of the geosite/geoip lists used for ad blocking and routing. The Xray installer
+# verifies the downloads against their published SHA-256; services restart only on change.
+install_geodata_updater() {
+  cat >"$KITSUNE_LIB/update-geodata.sh" <<'SH'
+#!/usr/bin/env bash
+set -u
+dir=/usr/local/share/xray
+before="$(sha256sum "$dir"/geoip.dat "$dir"/geosite.dat 2>/dev/null)"
+bash /usr/local/lib/kitsune/xray-install.sh update-geodata >/dev/null 2>&1 || exit 1
+after="$(sha256sum "$dir"/geoip.dat "$dir"/geosite.dat 2>/dev/null)"
+[[ "$before" == "$after" ]] || systemctl try-restart xray hysteria-server
+SH
+  chmod 700 "$KITSUNE_LIB/update-geodata.sh"
+  printf '[Unit]\nDescription=Kitsune: refresh rule lists\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=oneshot\nExecStart=%s\n' \
+    "$KITSUNE_LIB/update-geodata.sh" >/etc/systemd/system/kitsune-geodata.service
+  printf '[Unit]\nDescription=Kitsune: refresh rule lists daily\n\n[Timer]\nOnCalendar=daily\nRandomizedDelaySec=2h\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n' \
+    >/etc/systemd/system/kitsune-geodata.timer
+  systemctl daemon-reload
+  systemctl enable --now kitsune-geodata.timer >/dev/null 2>&1 || true
 }
 
 probe_sni() { # prints the TLS handshake time in ms, or nothing

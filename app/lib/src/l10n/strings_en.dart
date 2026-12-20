@@ -280,6 +280,8 @@ class EnStrings extends AppStrings {
 
   @override
   Map<String, String> get noteTemplates => const {
+    'geodata_updated': 'Rule lists updated (ads, countries)',
+    'geodata_stale': 'Rule lists could not be updated; the ones bundled with Xray are used',
     'os_unknown': 'Cannot detect the operating system.',
     'os_unsupported': 'Debian or Ubuntu is required, found: {os}.',
     'arch_unsupported': 'Unsupported processor architecture: {arch}.',
@@ -495,6 +497,7 @@ class EnStrings extends AppStrings {
 
   @override
   Map<String, String> get checkIssueTitles => const {
+    'geodata': 'Ad lists are {days} days old',
     'ssh_password': 'Password sign-in is enabled',
     'foreign_keys': 'Other SSH keys: {count}',
     'firewall': 'Firewall is off',
@@ -515,6 +518,7 @@ class EnStrings extends AppStrings {
 
   @override
   Map<String, String> get checkIssueDetails => const {
+    'geodata': 'New ad domains are not blocked until the lists are refreshed. They update daily on servers set up by this version; older setups need Reinstall.',
     'ssh_password':
         'Bots try passwords around the clock. You already sign in with a key, so passwords can be disabled.',
     'foreign_keys': 'Besides this phone, the server accepts these keys: {keys}. Keep the ones you know, such as your computer\'s; unknown keys allow signing in behind your back.',
@@ -537,6 +541,7 @@ class EnStrings extends AppStrings {
 
   @override
   Map<String, String> get checkOkTitles => const {
+    'geodata': 'Ad lists are fresh',
     'ssh_password': 'Key-only sign-in',
     'foreign_keys': 'No other keys',
     'firewall': 'Firewall active',
@@ -580,6 +585,7 @@ class EnStrings extends AppStrings {
 
   @override
   Map<String, String> get fixDescriptions => const {
+    'geodata': 'Download the latest ad and routing lists.',
     'ssh_password': 'Turn off password sign-in for SSH. Your key keeps working.',
     'foreign_keys': 'Remove every key except this phone\'s. A backup copy is kept on the server.',
     'firewall': 'Enable UFW and allow only SSH and the VPN ports.',
@@ -597,6 +603,8 @@ class EnStrings extends AppStrings {
 
   @override
   Map<String, String> get fixResults => const {
+    'geodata_updated': 'Ad and routing lists updated.',
+    'geodata_failed': 'The lists could not be downloaded. Try again later.',
     'ssh_password_off': 'Password sign-in disabled. Key sign-in verified.',
     'keys_removed': 'Removed keys: {count}. A backup copy was saved.',
     'firewall_on': 'Firewall enabled: SSH and VPN stay open.',
