@@ -37,7 +37,8 @@ class _OfflineAccess extends ServerAccess {
   const _OfflineAccess();
 
   @override
-  Future<SshConnection> connect(Server server) async => throw const SshException(SshFailure.unreachable);
+  Future<SshConnection> connect(Server server, {void Function(ConnectStage stage)? onStage}) async =>
+      throw const SshException(SshFailure.unreachable);
 }
 
 class _FakeClients extends ClientManager {

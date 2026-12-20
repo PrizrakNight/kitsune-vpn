@@ -5,9 +5,17 @@ import '../services/ssh_client.dart';
 
 /// User-facing text for an error thrown by the SSH layer.
 String errorText(AppStrings s, Object error) => switch (error) {
+  SshException(failure: SshFailure.noNetwork) => s.errNoNetwork,
+  SshException(failure: SshFailure.hostNotFound) => s.errHostNotFound,
   SshException(failure: SshFailure.unreachable) => s.errUnreachable,
+  SshException(failure: SshFailure.refused) => s.errRefused,
+  SshException(failure: SshFailure.sshBlocked) => s.errSshBlocked,
+  SshException(failure: SshFailure.noBanner) => s.errNoBanner,
+  SshException(failure: SshFailure.notSsh) => s.errNotSsh,
   SshException(failure: SshFailure.timeout) => s.errTimeout,
+  SshException(failure: SshFailure.passwordRejected) => s.errPasswordRejected,
   SshException(failure: SshFailure.authFailed) => s.errAuthFailed,
+  SshException(failure: SshFailure.commandTimeout) => s.errCommandTimeout,
   SshException(failure: SshFailure.keyInvalid) => s.errKeyInvalid,
   SshException(failure: SshFailure.hostKeyChanged) => s.errHostKeyChanged,
   SshException(failure: SshFailure.needsRoot) => s.errNeedsRoot,
