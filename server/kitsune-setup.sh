@@ -247,7 +247,8 @@ step_xray_install() {
   chmod 700 "$inst"
   bash "$inst" install
   [[ -x "$XRAY_BIN" ]] || fail xray_install_failed "Xray was not installed."
-  note xray_version "$($XRAY_BIN version | head -n1)" version="$($XRAY_BIN version | head -n1 | awk '{print $2}')"
+  local version; version="$("$XRAY_BIN" version 2>/dev/null | awk 'NR==1')"
+  note xray_version "$version" version="$(awk '{print $2}' <<<"$version")"
   install_geodata_updater
   if "$KITSUNE_LIB/update-geodata.sh"; then
     note geodata_updated "Rule lists updated (ads, countries)"
@@ -266,7 +267,7 @@ dir=/usr/local/share/xray
 before="$(sha256sum "$dir"/geoip.dat "$dir"/geosite.dat 2>/dev/null)"
 bash /usr/local/lib/kitsune/xray-install.sh update-geodata >/dev/null 2>&1 || exit 1
 after="$(sha256sum "$dir"/geoip.dat "$dir"/geosite.dat 2>/dev/null)"
-[[ "$before" == "$after" ]] || systemctl try-restart xray hysteria-server
+[[ "$before" == "$after" ]] || systemctl try-restart xray hysteria-server 2>/dev/null || true
 SH
   chmod 700 "$KITSUNE_LIB/update-geodata.sh"
   printf '[Unit]\nDescription=Kitsune: refresh rule lists\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=oneshot\nExecStart=%s\n' \
@@ -545,7 +546,8 @@ step_hardening() {
   mkdir -p /etc/fail2ban/jail.d
   rm -f /etc/fail2ban/jail.d/protectedvpn.local
   printf '[sshd]\nenabled = true\nbackend = systemd\nport = %s\nmaxretry = 5\nbantime = 1h\n' "$SSH_PORT" >/etc/fail2ban/jail.d/kitsune.local
-  systemctl enable fail2ban; systemctl restart fail2ban || warnn fail2ban_failed "fail2ban did not start (not critical)."
+  systemctl enable --quiet fail2ban
+  systemctl restart --no-block fail2ban || warnn fail2ban_failed "fail2ban did not start (not critical)."
   printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >/etc/apt/apt.conf.d/20auto-upgrades
   note hardening "fail2ban for SSH and automatic security updates enabled"
   if [[ "$DISABLE_PASSWORD" == 1 ]]; then
