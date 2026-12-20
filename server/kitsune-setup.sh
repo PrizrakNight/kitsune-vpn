@@ -107,7 +107,7 @@ service_group() {
   g="$(systemctl show -p Group --value "$1" 2>/dev/null)"; [[ -n "$g" ]] && { echo "$g"; return; }
   u="$(systemctl show -p User --value "$1" 2>/dev/null)"; id -gn "${u:-root}" 2>/dev/null || echo root
 }
-apt_install() { apt-get install -y -o Dpkg::Progress-Fancy=0 --no-install-recommends "$@"; }
+apt_install() { apt-get install -y -o Dpkg::Progress-Fancy=0 -o DPkg::Lock::Timeout=600 --no-install-recommends "$@"; }
 
 SPIN='|/-\'
 activity() {
@@ -210,6 +210,7 @@ step_preflight() {
 }
 
 step_packages() {
+  dpkg --configure -a --force-confdef --force-confold || true
   apt-get update -o Acquire::Retries=3
   local pk=(curl wget jq openssl qrencode ca-certificates unzip iproute2 procps unattended-upgrades fail2ban python3-systemd)
   [[ "$ENABLE_FW" == 1 ]] && pk+=(ufw)

@@ -263,6 +263,13 @@ class RuStrings extends AppStrings {
   @override
   String get reconnecting => 'Переподключаемся…';
   @override
+  String get stepTakesLong => 'Этот шаг идёт дольше обычного. Он может ещё завершиться, а может, сервер завис.';
+  @override
+  String get restartInstall => 'Перезапустить установку';
+  @override
+  String get restartInstallConfirm =>
+      'Текущий запуск будет остановлен и начнётся заново. Пройденные шаги повторятся быстро, ключи и конфиги сохранятся.';
+  @override
   String get installerStopped => 'Установщик остановился, не закончив. Запустите снова: пройденные шаги сохранятся.';
   @override
   String get connectionLostTitle => 'Связь потеряна';

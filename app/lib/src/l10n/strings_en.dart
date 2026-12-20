@@ -256,6 +256,13 @@ class EnStrings extends AppStrings {
   @override
   String get reconnecting => 'Reconnecting…';
   @override
+  String get stepTakesLong => 'This step is taking longer than usual. It may still finish, or the server may be stuck.';
+  @override
+  String get restartInstall => 'Restart installation';
+  @override
+  String get restartInstallConfirm =>
+      'The current run will be stopped and started again. Finished steps are quick to repeat, and keys and configs are kept.';
+  @override
   String get installerStopped => 'The installer stopped before finishing. Run it again: finished steps are kept.';
   @override
   String get connectionLostTitle => 'Connection lost';
