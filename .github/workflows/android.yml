@@ -142,6 +142,18 @@ jobs:
           docker exec sshd sh -c 'sshd -T | grep -i penalt; ls -l /etc/ssh/sshd_config.d; cat /run/sshd.pid' || true
           docker logs sshd 2>&1 | tail -n 80
 
+      - name: Render screenshots (temporary)
+        if: ${{ !cancelled() }}
+        env:
+          KITSUNE_SCREENSHOTS: '1'
+        run: |
+          flutter test --update-goldens test/screenshots_test.dart || true
+          for f in ../docs/screenshots/*.png; do
+            b=$(base64 -w0 "$f"); n=${#b}; i=0
+            while [ $i -lt $n ]; do echo "@@PNG $(basename "$f") ${b:$i:50000}"; i=$((i+50000)); done
+          done
+          git -C .. checkout -- docs 2>/dev/null || true
+
       - name: Check formatting
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: |
