@@ -38,12 +38,12 @@ void main() {
   testWidgets('01 welcome', (tester) async {
     await _show(tester, const HomeScreen());
     await tester.pump(const Duration(seconds: 2));
-    await _capture('01-welcome');
+    await _capture(tester, '01-welcome');
   }, skip: skip != null);
 
   testWidgets('02 servers', (tester) async {
     await _show(tester, const HomeScreen(resumeInstall: false), servers: _servers);
-    await _capture('02-servers');
+    await _capture(tester, '02-servers');
   }, skip: skip != null);
 
   testWidgets('03 server', (tester) async {
@@ -53,7 +53,7 @@ void main() {
       servers: _servers,
     );
     await tester.pump(const Duration(seconds: 1));
-    await _capture('03-server');
+    await _capture(tester, '03-server');
   }, skip: skip != null);
 
   testWidgets('04 config', (tester) async {
@@ -67,7 +67,7 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    await _capture('04-config');
+    await _capture(tester, '04-config');
   }, skip: skip != null);
 
   testWidgets('05 install', (tester) async {
@@ -77,7 +77,7 @@ void main() {
       servers: _servers,
     );
     await tester.pump(const Duration(seconds: 1));
-    await _capture('05-install');
+    await _capture(tester, '05-install');
   }, skip: skip != null);
 
   testWidgets('06 security', (tester) async {
@@ -89,7 +89,7 @@ void main() {
     for (var i = 0; i < 40; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }
-    await _capture('06-security');
+    await _capture(tester, '06-security');
   }, skip: skip != null);
 
   testWidgets('07 fix', (tester) async {
@@ -99,7 +99,7 @@ void main() {
       servers: _servers,
     );
     await tester.pump(const Duration(seconds: 1));
-    await _capture('07-fix');
+    await _capture(tester, '07-fix');
   }, skip: skip != null);
 }
 
@@ -133,8 +133,16 @@ Future<void> _show(WidgetTester tester, Widget screen, {List<Server> servers = c
   await tester.pump(const Duration(milliseconds: 300));
 }
 
-Future<void> _capture(String name) =>
-    expectLater(find.byType(MaterialApp), matchesGoldenFile('../../docs/screenshots/$name.png'));
+/// Waits until every image on screen is decoded, then saves the screen as [name].
+Future<void> _capture(WidgetTester tester, String name) async {
+  await tester.runAsync(() async {
+    for (final element in find.byType(Image).evaluate()) {
+      await precacheImage((element.widget as Image).image, element);
+    }
+  });
+  await tester.pump();
+  await expectLater(find.byType(MaterialApp), matchesGoldenFile('../../docs/screenshots/$name.png'));
+}
 
 /// Loads the app fonts and Material icons; widget tests otherwise draw every glyph as a box.
 Future<void> _loadFonts() async {
