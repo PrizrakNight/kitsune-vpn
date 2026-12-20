@@ -189,6 +189,16 @@ audit() {
     else add vpn_updates ok - updates 0 0 "VPN software is up to date" ""; fi
   fi
 
+  # Rule lists used for ad blocking
+  if [[ -f /usr/local/share/xray/geosite.dat ]]; then
+    local age=$(( ($(date +%s) - $(stat -c %Y /usr/local/share/xray/geosite.dat)) / 86400 ))
+    if (( age > 7 )) && [[ -x /usr/local/lib/kitsune/update-geodata.sh ]]; then
+      add geodata issue low updates 1 0 "Ad and routing lists are $age days old" "New ad domains are not blocked until the lists are refreshed." days="$age"
+    elif (( age > 7 )); then
+      add geodata issue low updates 0 0 "Ad and routing lists are $age days old" "Use Reinstall in the app to turn on daily updates." days="$age"
+    else add geodata ok - updates 0 0 "Ad and routing lists are fresh" ""; fi
+  fi
+
   # Hosting agent
   if systemctl is-active --quiet qemu-guest-agent 2>/dev/null; then
     add hoster_agent issue low privacy 1 0 "Hosting provider agent is running" "qemu-guest-agent lets the hosting provider run commands on the server. Disabling it may break password reset and snapshots in the provider's panel."
@@ -338,6 +348,12 @@ fix_time_sync() {
 }
 
 # ---------------------------------------------------------------- main
+fix_geodata() {
+  end_rb
+  /usr/local/lib/kitsune/update-geodata.sh || out_fail geodata_failed "The lists could not be downloaded."
+  out_ok geodata_updated "Ad and routing lists updated."
+}
+
 fix_secret_files() {
   local f unit loose; loose="$(readable_secrets)"
   [[ -n "$loose" ]] || { end_rb; out_ok already_ok "Secret files are already protected."; return; }
