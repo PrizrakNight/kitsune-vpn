@@ -6,16 +6,75 @@ import 'dart:typed_data';
 import 'package:dartssh2/dartssh2.dart';
 
 import '../util/shell.dart';
+import 'connection_probe.dart';
+
+export 'connection_probe.dart' show ConnectStage, StageResult;
 
 /// Why an SSH operation failed.
-enum SshFailure { unreachable, timeout, authFailed, keyInvalid, hostKeyChanged, needsRoot, keyRejected, connectionLost }
+enum SshFailure {
+  /// The phone has no network connection.
+  noNetwork,
 
-/// An SSH error with a machine-readable [failure] kind.
+  /// The host name does not resolve.
+  hostNotFound,
+
+  /// No answer from the server at all.
+  unreachable,
+
+  /// The server is up but refuses connections on the SSH port.
+  refused,
+
+  /// The server is up but the SSH port does not answer (firewall or ban).
+  sshBlocked,
+
+  /// The port answers, but SSH does not greet the client.
+  noBanner,
+
+  /// Something other than SSH listens on the port.
+  notSsh,
+
+  /// SSH greeted the client but did not finish the key exchange or sign-in in time.
+  timeout,
+
+  /// The server rejected the password.
+  passwordRejected,
+
+  /// The server rejected the key.
+  authFailed,
+  keyInvalid,
+  hostKeyChanged,
+  needsRoot,
+
+  /// A key installed with a password was not accepted afterwards.
+  keyRejected,
+
+  /// The connection dropped after it was established.
+  connectionLost,
+
+  /// A remote command produced no result in time.
+  commandTimeout,
+}
+
+/// An SSH error with a machine-readable [failure] kind and the checks that led to it.
 class SshException implements Exception {
-  const SshException(this.failure, [this.detail = '']);
+  const SshException(this.failure, [this.detail = '', this.stages = const []]);
 
   final SshFailure failure;
   final String detail;
+
+  /// Connection stages that were checked, for diagnostics.
+  final List<StageResult> stages;
+
+  /// Whether retrying later may succeed without the user changing anything.
+  bool get isTransient => const {
+    SshFailure.noNetwork,
+    SshFailure.unreachable,
+    SshFailure.sshBlocked,
+    SshFailure.noBanner,
+    SshFailure.timeout,
+    SshFailure.connectionLost,
+    SshFailure.commandTimeout,
+  }.contains(failure);
 
   @override
   String toString() => 'SshException(${failure.name}${detail.isEmpty ? '' : ': $detail'})';
@@ -52,15 +111,24 @@ class CommandResult {
 
 /// A thin wrapper over [SSHClient] with error mapping and trust-on-first-use host keys.
 class SshConnection {
-  SshConnection._(this._client, this.hostKeyFingerprint);
+  SshConnection._(this._client, this.hostKeyFingerprint, this.stages);
 
   static const Duration _connectTimeout = Duration(seconds: 15);
-  static const Duration _authTimeout = Duration(seconds: 20);
+  static const Duration _authTimeout = Duration(seconds: 25);
+
+  /// Upper bound for the key exchange and sign-in together.
+  static const Duration _handshakeTimeout = Duration(seconds: 40);
+
+  /// Default limit for a command that should finish quickly.
+  static const Duration commandTimeout = Duration(seconds: 90);
 
   final SSHClient _client;
 
   /// Hex fingerprint of the host key presented by the server.
   final String hostKeyFingerprint;
+
+  /// How the connection was established, for diagnostics.
+  final List<StageResult> stages;
 
   /// Prefix that runs commands as root (`''` for root, `'sudo -n '` otherwise).
   String _sudo = '';
@@ -68,13 +136,15 @@ class SshConnection {
   /// Opens a connection to [host]:[port] as [username].
   ///
   /// When [expectedFingerprint] is set, a different host key aborts the
-  /// connection with [SshFailure.hostKeyChanged].
+  /// connection with [SshFailure.hostKeyChanged]. [onStage] reports progress, so a slow
+  /// step is visible rather than silent.
   static Future<SshConnection> open({
     required String host,
     required int port,
     required String username,
     required SshAuth auth,
     String? expectedFingerprint,
+    void Function(ConnectStage stage)? onStage,
   }) async {
     final List<SSHKeyPair>? identities;
     try {
@@ -86,13 +156,26 @@ class SshConnection {
       throw SshException(SshFailure.keyInvalid, '$e');
     }
 
+    final (verdict, stages) = await ConnectionProbe.run(host, port, onStage: onStage);
+    final probeFailure = switch (verdict) {
+      ProbeVerdict.sshReady => null,
+      ProbeVerdict.noNetwork => SshFailure.noNetwork,
+      ProbeVerdict.hostNotFound => SshFailure.hostNotFound,
+      ProbeVerdict.refused => SshFailure.refused,
+      ProbeVerdict.sshBlocked => SshFailure.sshBlocked,
+      ProbeVerdict.noResponse => SshFailure.unreachable,
+      ProbeVerdict.noBanner => SshFailure.noBanner,
+      ProbeVerdict.notSsh => SshFailure.notSsh,
+    };
+    if (probeFailure != null) throw SshException(probeFailure, stages.last.detail, stages);
+
+    onStage?.call(ConnectStage.handshake);
+    final clock = Stopwatch()..start();
     final SSHSocket socket;
     try {
       socket = await SSHSocket.connect(host, port, timeout: _connectTimeout);
-    } on TimeoutException {
-      throw const SshException(SshFailure.timeout);
-    } on SocketException catch (e) {
-      throw SshException(SshFailure.unreachable, e.message);
+    } on Object catch (e) {
+      throw SshException(SshFailure.connectionLost, '$e', stages);
     }
 
     String? seenFingerprint;
@@ -105,6 +188,9 @@ class SshConnection {
       onPasswordRequest: password == null ? null : () => password,
       onUserInfoRequest: password == null ? null : (request) => [for (final _ in request.prompts) password],
       onVerifyHostKey: (type, fingerprint) {
+        onStage?.call(ConnectStage.auth);
+        stages.add(StageResult(ConnectStage.handshake, ok: true, elapsed: clock.elapsed));
+        clock.reset();
         seenFingerprint = _hex(fingerprint);
         hostKeyMismatch = expectedFingerprint != null && expectedFingerprint != seenFingerprint;
         return !hostKeyMismatch;
@@ -113,19 +199,24 @@ class SshConnection {
     );
 
     try {
-      await client.authenticated;
+      await client.authenticated.timeout(_handshakeTimeout);
     } on Object catch (e) {
       unawaited(client.close());
-      if (hostKeyMismatch) throw const SshException(SshFailure.hostKeyChanged);
-      if (e is SSHAuthAbortError) {
-        final timedOut = e.message.toLowerCase().contains('timed out');
-        throw SshException(timedOut ? SshFailure.timeout : SshFailure.connectionLost, '$e');
-      }
-      if (e is SSHAuthError) throw SshException(SshFailure.authFailed, '$e');
-      if (e is TimeoutException) throw const SshException(SshFailure.timeout);
-      throw SshException(SshFailure.unreachable, '$e');
+      final stage = seenFingerprint == null ? ConnectStage.handshake : ConnectStage.auth;
+      stages.add(StageResult(stage, ok: false, elapsed: clock.elapsed, detail: '$e'));
+      final failure = switch (e) {
+        _ when hostKeyMismatch => SshFailure.hostKeyChanged,
+        SSHAuthAbortError(:final message) when message.toLowerCase().contains('timed out') => SshFailure.timeout,
+        SSHAuthAbortError() => SshFailure.connectionLost,
+        SSHAuthError() => auth is PasswordAuth ? SshFailure.passwordRejected : SshFailure.authFailed,
+        TimeoutException() => SshFailure.timeout,
+        _ => SshFailure.connectionLost,
+      };
+      throw SshException(failure, '$e', stages);
     }
-    return SshConnection._(client, seenFingerprint ?? '');
+    stages.add(StageResult(ConnectStage.auth, ok: true, elapsed: clock.elapsed));
+    onStage?.call(ConnectStage.ready);
+    return SshConnection._(client, seenFingerprint ?? '', stages);
   }
 
   /// Verifies root access and remembers how to run commands as root.
@@ -144,7 +235,9 @@ class SshConnection {
   String asRoot(String command) => '$_sudo$command';
 
   /// Runs [command] and collects its output. [stdin] is written before EOF.
-  Future<CommandResult> run(String command, {String? stdin}) async {
+  ///
+  /// Fails with [SshFailure.commandTimeout] when the command does not finish within [timeout].
+  Future<CommandResult> run(String command, {String? stdin, Duration timeout = commandTimeout}) async {
     final SSHSession session;
     try {
       session = await _client.execute(command);
@@ -157,7 +250,14 @@ class SshConnection {
     final errDone = session.stderr.listen(err.add).asFuture<void>();
     if (stdin != null) session.stdin.add(utf8.encode(stdin));
     await session.stdin.close();
-    await Future.wait([outDone, errDone, session.done]);
+    try {
+      await Future.wait([outDone, errDone, session.done]).timeout(timeout);
+    } on TimeoutException {
+      session.close();
+      throw SshException(SshFailure.commandTimeout, command.split(' ').take(3).join(' '));
+    } on SSHError catch (e) {
+      throw SshException(SshFailure.connectionLost, '$e');
+    }
     return CommandResult(
       exitCode: session.exitCode ?? -1,
       stdout: utf8.decode(out.takeBytes(), allowMalformed: true),

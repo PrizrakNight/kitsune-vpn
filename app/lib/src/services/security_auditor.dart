@@ -127,9 +127,10 @@ class SecurityAuditor {
             default:
               throw startError ?? const SshException(SshFailure.connectionLost);
           }
-        } on SshException {
+        } on SshException catch (e) {
           connection?.close();
           connection = null;
+          if (!e.isTransient) rethrow;
           if (lostAt == null) {
             lostAt = DateTime.now();
             onReconnecting?.call(true);

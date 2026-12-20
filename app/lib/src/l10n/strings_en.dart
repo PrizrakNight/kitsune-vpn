@@ -1,3 +1,4 @@
+import '../services/connection_probe.dart';
 import 'app_strings.dart';
 
 /// English strings.
@@ -149,11 +150,38 @@ class EnStrings extends AppStrings {
   String get invalidPort => 'Enter a port from 1 to 65535';
 
   @override
-  String get errUnreachable => 'The server does not respond. Check the address and port.';
+  String get errNoNetwork =>
+      'No internet on the phone. Check Wi-Fi or mobile data.';
   @override
-  String get errTimeout => 'The connection timed out.';
+  String get errHostNotFound =>
+      'Server not found: the address does not resolve. Check for typos.';
   @override
-  String get errAuthFailed => 'Sign-in failed: wrong user, password or key.';
+  String get errRefused =>
+      'The server is up but refuses SSH connections on this port. Check the port number, or SSH may not be running.';
+  @override
+  String get errSshBlocked =>
+      'The server is up but its SSH port does not answer. A firewall, or a temporary fail2ban ban of your IP address after failed sign-ins, is likely. Try another network, or wait 30 minutes.';
+  @override
+  String get errNoBanner =>
+      'The server accepts the connection but SSH does not respond. The server is probably overloaded or SSH is hung. Wait a few minutes, or reboot it from your hosting panel.';
+  @override
+  String get errNotSsh =>
+      'Something other than SSH answers on this port. Check the port number.';
+  @override
+  String get errPasswordRejected =>
+      'The server rejected the password. Check the password and user name; password sign-in may also be turned off on the server.';
+  @override
+  String get errCommandTimeout =>
+      'The server took too long to answer a command. It may be overloaded.';
+  @override
+  String get errUnreachable =>
+      'The server does not answer on any port. It may be off or frozen, or the IP address is wrong. Check it in your hosting panel.';
+  @override
+  String get errTimeout =>
+      'SSH started answering but did not finish signing in. The server is probably overloaded. Wait a few minutes and try again.';
+  @override
+  String get errAuthFailed =>
+      'The server rejected this phone\'s key. The key may have been removed from the server, or the user name is wrong.';
   @override
   String get errKeyInvalid => 'The private key cannot be read. Check the text and passphrase.';
   @override
@@ -165,7 +193,8 @@ class EnStrings extends AppStrings {
   String get errKeyRejected =>
       'The key was installed, but the server rejects it. Check that key authentication is enabled in sshd.';
   @override
-  String get errConnectionLost => 'The connection to the server was lost.';
+  String get errConnectionLost =>
+      'The connection dropped. Kitsune will reconnect when the server answers again.';
 
   @override
   String get options => 'Options';
@@ -262,6 +291,32 @@ class EnStrings extends AppStrings {
   @override
   String get restartInstallConfirm =>
       'The current run will be stopped and started again. Finished steps are quick to repeat, and keys and configs are kept.';
+  @override
+  String connectStage(ConnectStage stage) => switch (stage) {
+    ConnectStage.resolve => 'Looking up the server…',
+    ConnectStage.tcp => 'Opening a connection…',
+    ConnectStage.banner => 'Waiting for SSH to answer…',
+    ConnectStage.handshake => 'Exchanging encryption keys…',
+    ConnectStage.auth => 'Signing in with the key…',
+    ConnectStage.ready => 'Connected',
+  };
+  @override
+  String connectStageName(ConnectStage stage) => switch (stage) {
+    ConnectStage.resolve => 'Address lookup',
+    ConnectStage.tcp => 'Connection to the port',
+    ConnectStage.banner => 'SSH answer',
+    ConnectStage.handshake => 'Key exchange',
+    ConnectStage.auth => 'Sign-in',
+    ConnectStage.ready => 'Ready',
+  };
+  @override
+  String get retryingAutomatically => 'Kitsune will retry automatically.';
+  @override
+  String get waitingForInstaller => 'Connected. Waiting for the installer…';
+  @override
+  String get diagnostics => 'Diagnostics';
+  @override
+  String get diagnosticsNote => 'Each step of connecting to the server and how long it took.';
   @override
   String get installerStopped => 'The installer stopped before finishing. Run it again: finished steps are kept.';
   @override

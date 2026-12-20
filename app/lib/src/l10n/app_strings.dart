@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/connection_probe.dart';
 import 'strings_en.dart';
 import 'strings_ru.dart';
 
@@ -95,6 +96,14 @@ abstract class AppStrings {
   String get invalidPort;
 
   // SSH errors
+  String get errNoNetwork;
+  String get errHostNotFound;
+  String get errRefused;
+  String get errSshBlocked;
+  String get errNoBanner;
+  String get errNotSsh;
+  String get errPasswordRejected;
+  String get errCommandTimeout;
   String get errUnreachable;
   String get errTimeout;
   String get errAuthFailed;
@@ -151,6 +160,12 @@ abstract class AppStrings {
   String get optionalStep;
   String get reconnecting;
   String get installerStopped;
+  String connectStage(ConnectStage stage);
+  String connectStageName(ConnectStage stage);
+  String get retryingAutomatically;
+  String get waitingForInstaller;
+  String get diagnostics;
+  String get diagnosticsNote;
   String get stepTakesLong;
   String get restartInstall;
   String get restartInstallConfirm;

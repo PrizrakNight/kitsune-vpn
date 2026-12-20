@@ -17,6 +17,7 @@ import '../../theme/palette.dart';
 import '../../util/platform_bridge.dart';
 import '../error_text.dart';
 import '../widgets/common.dart';
+import '../widgets/diagnostics.dart';
 import '../widgets/visuals.dart';
 import 'server_screen.dart';
 
@@ -64,6 +65,10 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
   String _activity = '';
   StepFailed? _failure;
   String? _connectionError;
+  Object? _lastError;
+
+  /// Progress of opening the SSH connection, shown until installer events arrive.
+  ConnectStage? _connectStage;
   bool _finished = false;
   bool _installerStopped = false;
 
@@ -136,6 +141,8 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
       _steps = _expectedSteps(server.options);
       _failure = null;
       _connectionError = null;
+      _lastError = null;
+      _connectStage = null;
       _installerStopped = false;
       _activity = '';
       _log.clear();
@@ -147,7 +154,12 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
     _connection?.close();
 
     try {
-      final connection = await widget.access.connect(server);
+      final connection = await widget.access.connect(
+        server,
+        onStage: (stage) {
+          if (mounted) setState(() => _connectStage = stage);
+        },
+      );
       _connection = connection;
       if (start) {
         await store.put(server.copyWith(status: ServerStatus.installing));
@@ -166,10 +178,11 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
   void _onConnectionError(Object error) {
     if (!mounted) return;
     _clock.stop();
-    setState(() => _connectionError = errorText(AppStrings.of(context), error));
-    final transient =
-        error is SshException &&
-        const {SshFailure.connectionLost, SshFailure.unreachable, SshFailure.timeout}.contains(error.failure);
+    setState(() {
+      _lastError = error;
+      _connectionError = errorText(AppStrings.of(context), error);
+    });
+    final transient = error is SshException && error.isTransient;
     if (!transient) {
       unawaited(stopBackgroundTask());
       return;
@@ -304,17 +317,25 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
             const SizedBox(height: 16),
             if (_failure != null)
               _FailureCard(failure: _failure!, stepTitle: _steps.firstWhere((r) => r.id == _failure!.id).title)
-            else if (_connectionError != null)
+            else if (_connectionError != null) ...[
               InfoBanner(
-                text: _reconnectTimer != null ? '${s.connectionLostTitle}. ${s.connectionLostText}' : _connectionError!,
+                text: _reconnectTimer != null ? '$_connectionError ${s.retryingAutomatically}' : _connectionError!,
                 icon: _reconnectTimer != null ? Icons.wifi_off : Icons.error_outline,
                 tone: Tone.warning,
-              )
+              ),
+              Align(alignment: Alignment.centerLeft, child: DiagnosticsButton(error: _lastError)),
+            ]
             else
               _ProgressCard(
                 done: done,
                 total: total,
-                title: current?.title ?? (_finished ? s.done : s.connecting),
+                title:
+                    current?.title ??
+                    (_finished
+                        ? s.done
+                        : _connectStage == ConnectStage.ready
+                        ? s.waitingForInstaller
+                        : s.connectStage(_connectStage ?? ConnectStage.resolve)),
                 stepLabel: current == null ? '' : s.stepOf(_steps.indexOf(current) + 1, total),
                 activity: _activity,
               ),

@@ -11,6 +11,7 @@ import '../../theme/kitsune_theme.dart';
 import '../../theme/palette.dart';
 import '../error_text.dart';
 import '../widgets/common.dart';
+import '../widgets/diagnostics.dart';
 import '../widgets/visuals.dart';
 import 'fix_wizard_screen.dart';
 
@@ -36,6 +37,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
   SecurityReport? _pendingReport;
   SecurityReport? _report;
   String? _error;
+  Object? _errorObject;
   bool _loading = false;
 
   @override
@@ -139,7 +141,13 @@ class _SecurityScreenState extends State<SecurityScreen> {
                 child: report != null
                     ? _ScoreCard(key: const ValueKey('score'), report: report)
                     : _error != null
-                    ? InfoBanner(text: _error!, icon: Icons.error_outline, tone: Tone.danger)
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          InfoBanner(text: _error!, icon: Icons.error_outline, tone: Tone.danger),
+                          DiagnosticsButton(error: _errorObject),
+                        ],
+                      )
                     : _ScanningCard(key: const ValueKey('scan'), found: _shown.length),
               ),
               const SizedBox(height: 18),
