@@ -256,6 +256,13 @@ class EnStrings extends AppStrings {
   @override
   String get reconnecting => 'Reconnecting…';
   @override
+  String get stepTakesLong => 'This step is taking longer than usual. It may still finish, or the server may be stuck.';
+  @override
+  String get restartInstall => 'Restart installation';
+  @override
+  String get restartInstallConfirm =>
+      'The current run will be stopped and started again. Finished steps are quick to repeat, and keys and configs are kept.';
+  @override
   String get installerStopped => 'The installer stopped before finishing. Run it again: finished steps are kept.';
   @override
   String get connectionLostTitle => 'Connection lost';
@@ -609,7 +616,7 @@ class EnStrings extends AppStrings {
     'keys_removed': 'Removed keys: {count}. A backup copy was saved.',
     'firewall_on': 'Firewall enabled: SSH and VPN stay open.',
     'ports_closed': 'Closed in the firewall: {ports}.',
-    'fail2ban_on': 'fail2ban enabled: 5 failed attempts ban an address for an hour.',
+    'fail2ban_on': 'fail2ban enabled: 8 failed attempts in 10 minutes ban an address for 30 minutes.',
     'auto_updates_on': 'Security updates will be installed automatically.',
     'updated': 'Updates installed.',
     'rebooting': 'The server is rebooting. The VPN will be back in about a minute.',

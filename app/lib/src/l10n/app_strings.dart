@@ -151,6 +151,9 @@ abstract class AppStrings {
   String get optionalStep;
   String get reconnecting;
   String get installerStopped;
+  String get stepTakesLong;
+  String get restartInstall;
+  String get restartInstallConfirm;
   String get connectionLostTitle;
   String get connectionLostText;
   Map<String, String> get stepTitles;

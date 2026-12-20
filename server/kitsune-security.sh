@@ -288,10 +288,11 @@ fix_open_ports() {
 fix_fail2ban() {
   apt-get -o DPkg::Lock::Timeout=600 install -y -qq fail2ban python3-systemd >/dev/null 2>&1 || out_fail install_failed "Failed to install fail2ban."
   mkdir -p /etc/fail2ban/jail.d
-  printf '[sshd]\nenabled = true\nbackend = systemd\nport = %s\nmaxretry = 5\nbantime = 1h\n' "$SSH_PORT" >/etc/fail2ban/jail.d/kitsune.local
+  printf '[DEFAULT]\nignoreip = 127.0.0.1/8 ::1\n\n[sshd]\nenabled = true\nbackend = systemd\nmode = normal\nport = %s\nmaxretry = 8\nfindtime = 10m\nbantime = 30m\n' \
+    "$SSH_PORT" >/etc/fail2ban/jail.d/kitsune.local
   rb "systemctl disable --now fail2ban >/dev/null 2>&1 || true"; end_rb
-  systemctl enable --now fail2ban >/dev/null 2>&1; systemctl restart fail2ban >/dev/null 2>&1 || out_fail service_failed "fail2ban did not start."
-  out_ok fail2ban_on "fail2ban enabled: 5 failed attempts ban the IP for an hour."
+  systemctl enable --quiet fail2ban >/dev/null 2>&1; systemctl restart --no-block fail2ban >/dev/null 2>&1 || out_fail service_failed "fail2ban did not start."
+  out_ok fail2ban_on "fail2ban enabled: 8 failed attempts in 10 minutes ban the IP for 30 minutes."
 }
 fix_auto_updates() {
   apt-get -o DPkg::Lock::Timeout=600 install -y -qq unattended-upgrades >/dev/null 2>&1 || out_fail install_failed "Failed to install unattended-upgrades."

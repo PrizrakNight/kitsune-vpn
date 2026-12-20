@@ -107,7 +107,7 @@ service_group() {
   g="$(systemctl show -p Group --value "$1" 2>/dev/null)"; [[ -n "$g" ]] && { echo "$g"; return; }
   u="$(systemctl show -p User --value "$1" 2>/dev/null)"; id -gn "${u:-root}" 2>/dev/null || echo root
 }
-apt_install() { apt-get install -y -o Dpkg::Progress-Fancy=0 --no-install-recommends "$@"; }
+apt_install() { apt-get install -y -o Dpkg::Progress-Fancy=0 -o DPkg::Lock::Timeout=600 --no-install-recommends "$@"; }
 
 SPIN='|/-\'
 activity() {
@@ -210,6 +210,7 @@ step_preflight() {
 }
 
 step_packages() {
+  dpkg --configure -a --force-confdef --force-confold || true
   apt-get update -o Acquire::Retries=3
   local pk=(curl wget jq openssl qrencode ca-certificates unzip iproute2 procps unattended-upgrades fail2ban python3-systemd)
   [[ "$ENABLE_FW" == 1 ]] && pk+=(ufw)
@@ -545,7 +546,8 @@ step_firewall() {
 step_hardening() {
   mkdir -p /etc/fail2ban/jail.d
   rm -f /etc/fail2ban/jail.d/protectedvpn.local
-  printf '[sshd]\nenabled = true\nbackend = systemd\nport = %s\nmaxretry = 5\nbantime = 1h\n' "$SSH_PORT" >/etc/fail2ban/jail.d/kitsune.local
+  printf '[DEFAULT]\nignoreip = 127.0.0.1/8 ::1\n\n[sshd]\nenabled = true\nbackend = systemd\nmode = normal\nport = %s\nmaxretry = 8\nfindtime = 10m\nbantime = 30m\n' \
+    "$SSH_PORT" >/etc/fail2ban/jail.d/kitsune.local
   systemctl enable --quiet fail2ban
   systemctl restart --no-block fail2ban || warnn fail2ban_failed "fail2ban did not start (not critical)."
   printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >/etc/apt/apt.conf.d/20auto-upgrades
