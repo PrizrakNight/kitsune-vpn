@@ -42,6 +42,12 @@ XRAY_INSTALLER_URL=https://raw.githubusercontent.com/XTLS/Xray-install/9d3ad49a3
 XRAY_INSTALLER_SHA256=91fd40e9b6f222b5819f3ba91f0bfb4bb8c4d425a7c0ffe9d8b155d25ed79609
 HY_INSTALLER_URL=https://raw.githubusercontent.com/apernet/hysteria/9e099131c474a699d2c310bab676d0d717c497f0/scripts/install_server.sh
 HY_INSTALLER_SHA256=7eff77a205445d5a2f846b57433369e465bb767e5c228d2f3785012a6a5f3fc5
+# Ad networks missing from geosite:category-ads-all; blocked together with it, subdomains included.
+EXTRA_AD_DOMAINS=(
+  trafficjunky.net trafficjunky.com adtng.com exosrv.com exoclick.com juicyads.com tsyndicate.com
+  trafficstars.com magsrv.com realsrv.com adspyglass.com adxadserv.com
+  adriver.ru betweendigital.com buzzoola.com otm-r.com videonow.ru adhigh.net
+)
 SNI_CANDIDATES=(dl.google.com www.samsung.com github.com www.amazon.com www.cloudflare.com www.nvidia.com)
 export DEBIAN_FRONTEND=noninteractive
 
@@ -410,7 +416,8 @@ step_xray_config() {
   clients="$(active_clients | jq -c '[.[] | {id: .uuid, email: .id}]')"
   jq -n --argjson clients "$clients" --argjson port "$XRAY_PORT" \
     --arg path "$XHTTP_PATH" --arg target "$TARGET" --arg sni "$SNI" --arg pk "$PRIVATE_KEY" --arg sid "$SHORT_ID" \
-    --argjson adblock "$([[ "$ADBLOCK" == 1 ]] && echo true || echo false)" '
+    --argjson adblock "$([[ "$ADBLOCK" == 1 ]] && echo true || echo false)" \
+    --argjson ads "$(printf '%s\n' "${EXTRA_AD_DOMAINS[@]}" | jq -R '"domain:" + .' | jq -cs '["geosite:category-ads-all"] + .')" '
   {
     log: { loglevel: "warning", access: "none", dnsLog: false },
     dns: {
@@ -432,7 +439,7 @@ step_xray_config() {
       { protocol: "blackhole", tag: "block" }
     ],
     routing: { domainStrategy: "IPIfNonMatch", rules: (
-      (if $adblock then [ { type: "field", domain: ["geosite:category-ads-all"], outboundTag: "block" } ] else [] end) + [
+      (if $adblock then [ { type: "field", domain: $ads, outboundTag: "block" } ] else [] end) + [
       { type: "field", ip: ["geoip:private"], outboundTag: "block" },
       { type: "field", protocol: ["bittorrent"], outboundTag: "block" }
     ])}
@@ -504,6 +511,7 @@ EOF
     fi
     if [[ "$ADBLOCK" == 1 ]]; then
       echo "acl:"; echo "  inline:"; echo "    - reject(geosite:category-ads-all)"
+      printf '    - reject(suffix:%s)\n' "${EXTRA_AD_DOMAINS[@]}"
       echo "  geosite: /usr/local/share/xray/geosite.dat"; echo "  geoip: /usr/local/share/xray/geoip.dat"
     fi
     echo "resolver:"; echo "  type: https"; echo "  https:"
