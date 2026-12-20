@@ -314,6 +314,8 @@ class RuStrings extends AppStrings {
   @override
   String get retryingAutomatically => 'Kitsune повторит попытку автоматически.';
   @override
+  String retryingNow(String stage) => 'Пробуем снова: $stage';
+  @override
   String get waitingForInstaller => 'Подключено. Ждём данных от установщика…';
   @override
   String get diagnostics => 'Диагностика';

@@ -163,6 +163,7 @@ abstract class AppStrings {
   String connectStage(ConnectStage stage);
   String connectStageName(ConnectStage stage);
   String get retryingAutomatically;
+  String retryingNow(String stage);
   String get waitingForInstaller;
   String get diagnostics;
   String get diagnosticsNote;

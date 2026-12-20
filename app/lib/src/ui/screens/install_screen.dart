@@ -69,6 +69,7 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
 
   /// Progress of opening the SSH connection, shown until installer events arrive.
   ConnectStage? _connectStage;
+  bool _connecting = false;
   bool _finished = false;
   bool _installerStopped = false;
 
@@ -108,7 +109,7 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
     if (state == AppLifecycleState.resumed && _reconnectTimer != null) {
       _reconnectTimer?.cancel();
       _reconnectTimer = null;
-      unawaited(_run(start: false));
+      unawaited(_run(start: false, keepError: true));
     }
   }
 
@@ -131,7 +132,9 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
     return [for (final id in ids) _StepRow(id, s.stepTitle(id, id))];
   }
 
-  Future<void> _run({required bool start}) async {
+  /// Starts or re-attaches to the installer. With [keepError], the last connection error
+  /// stays on screen until the new attempt connects, so it can still be read.
+  Future<void> _run({required bool start, bool keepError = false}) async {
     final server = _server;
     if (server == null) return;
     final store = StoreScope.read(context);
@@ -140,8 +143,10 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
     setState(() {
       _steps = _expectedSteps(server.options);
       _failure = null;
-      _connectionError = null;
-      _lastError = null;
+      if (!keepError) {
+        _connectionError = null;
+        _lastError = null;
+      }
       _connectStage = null;
       _installerStopped = false;
       _activity = '';
@@ -157,10 +162,19 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
     unawaited(previous?.cancel());
 
     try {
+      _connecting = true;
       final connection = await widget.access.connect(
         server,
         onStage: (stage) {
-          if (mounted) setState(() => _connectStage = stage);
+          if (!mounted) return;
+          setState(() {
+            _connectStage = stage;
+            if (stage == ConnectStage.ready) {
+              _connecting = false;
+              _connectionError = null;
+              _lastError = null;
+            }
+          });
         },
       );
       _connection = connection;
@@ -179,6 +193,7 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
 
   /// Shows [error]; while the installer may still be running, keeps re-attaching to it.
   void _onConnectionError(Object error) {
+    _connecting = false;
     if (!mounted) return;
     _clock.stop();
     setState(() {
@@ -192,7 +207,7 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
     }
     final seconds = [2, 4, 8, 15, 30][_reconnectAttempts.clamp(0, 4)];
     _reconnectAttempts++;
-    _reconnectTimer = Timer(Duration(seconds: seconds), () => _run(start: false));
+    _reconnectTimer = Timer(Duration(seconds: seconds), () => _run(start: false, keepError: true));
   }
 
   /// Mirrors the current step in the notification shown while the app is in the background.
@@ -322,7 +337,12 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
               _FailureCard(failure: _failure!, stepTitle: _steps.firstWhere((r) => r.id == _failure!.id).title)
             else if (_connectionError != null) ...[
               InfoBanner(
-                text: _reconnectTimer != null ? '$_connectionError ${s.retryingAutomatically}' : _connectionError!,
+                text: switch (_reconnectTimer) {
+                  _ when _attemptRunning =>
+                    '$_connectionError\n\n${s.retryingNow(s.connectStage(_connectStage ?? ConnectStage.resolve))}',
+                  null => _connectionError!,
+                  _ => '$_connectionError ${s.retryingAutomatically}',
+                },
                 icon: _reconnectTimer != null ? Icons.wifi_off : Icons.error_outline,
                 tone: Tone.warning,
               ),
@@ -394,6 +414,9 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
       bottomNavigationBar: BottomActions(children: _actions(s, done)),
     );
   }
+
+  /// Whether an automatic retry is connecting right now while the last error is still shown.
+  bool get _attemptRunning => _lastError != null && _connecting;
 
   bool get _isStuck {
     final started = _stepStartedAt;
