@@ -81,7 +81,12 @@ class InstallOptions {
   };
 
   /// Renders the `params.env` file consumed by `kitsune-setup.sh`.
-  String toParamsEnv({required int sshPort, bool regenerate = false, Set<String> skipSteps = const {}}) {
+  String toParamsEnv({
+    required int sshPort,
+    bool regenerate = false,
+    bool resume = false,
+    Set<String> skipSteps = const {},
+  }) {
     final values = <String, String>{
       'DOMAIN': domain,
       'EMAIL': email,
@@ -95,6 +100,7 @@ class InstallOptions {
       'DISABLE_PASSWORD': _flag(disablePassword),
       'TEST_SITES': testSites.join(','),
       'REGENERATE': _flag(regenerate),
+      'RESUME': _flag(resume),
       'SKIP': skipSteps.join(' '),
       'EVENTS': '1',
     };

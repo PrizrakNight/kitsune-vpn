@@ -8,6 +8,7 @@ void main() {
     expect(lines, contains("SSH_PORT='22'"));
     expect(lines, contains("DEFAULT_CLIENT='main'"));
     expect(lines, contains("ADBLOCK='1'"));
+    expect(lines, contains("RESUME='0'"));
     expect(lines, contains("SKIP='step_hysteria'"));
     expect(lines, contains("EVENTS='1'"));
   });

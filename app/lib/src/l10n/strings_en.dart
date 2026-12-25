@@ -285,8 +285,7 @@ class EnStrings extends AppStrings {
   @override
   String get restartInstall => 'Restart installation';
   @override
-  String get restartInstallConfirm =>
-      'The current run will be stopped and started again. Finished steps are quick to repeat, and keys and configs are kept.';
+  String get restartInstallConfirm => 'All steps will run again from the beginning. Keys and configs are kept.';
   @override
   String connectStage(ConnectStage stage) => switch (stage) {
     ConnectStage.resolve => 'Looking up the server…',
@@ -363,7 +362,7 @@ class EnStrings extends AppStrings {
     'checksum_mismatch': 'The download from {url} failed its integrity check and was not used.',
     'hy_user_missing': 'The Hysteria2 installer did not create its service user.',
     'hy_not_running': 'Hysteria2 did not start.',
-    'client_config_rejected': 'Xray rejected the generated client config.',
+    'client_config_rejected': 'Xray rejected the generated client config. See the step log for the reason.',
     'tunnel_failed': 'The main tunnel did not pass the test.',
     'xui_detected': 'An x-ui panel is running and may occupy port {port}.',
     'sni_unreachable': '{sni} did not answer over TLS 1.3; REALITY may not work with it.',

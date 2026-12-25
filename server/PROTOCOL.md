@@ -38,6 +38,7 @@ sudo bash kitsune-setup.sh params.env
 | `REGENERATE` | `0` | Discard saved keys and issue new links. |
 | `EVENTS` | `0` | Emit machine-readable events (below). |
 | `SKIP` | *(empty)* | Space-separated step ids to skip (only skippable steps). |
+| `RESUME` | `0` | Continue a failed run: steps it finished are reported as `ok` without running again. Ignored when the scripts or settings changed. |
 
 State is kept in `/etc/kitsune/state.env`; the detailed log is `/var/log/kitsune-setup.log`.
 Client files are written to `out/` next to `params.env`.
