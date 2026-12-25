@@ -15,12 +15,15 @@ class Installer {
   static const String _pid = 'setup.pid';
   static const String _params = 'params.env';
 
-  /// Uploads the scripts and starts a new installation in the background.
+  /// Uploads the scripts and starts an installation in the background.
+  ///
+  /// With [resume], steps finished by the previous failed run are not repeated.
   Future<void> start(
     SshConnection connection, {
     required InstallOptions options,
     required int sshPort,
     bool regenerate = false,
+    bool resume = false,
     Set<String> skipSteps = const {},
   }) async {
     await connection.ensureRoot();
@@ -29,7 +32,7 @@ class Installer {
     await RemoteScripts.upload(connection, [RemoteScripts.setup, RemoteScripts.clients]);
     await connection.upload(
       '$dir/$_params',
-      options.toParamsEnv(sshPort: sshPort, regenerate: regenerate, skipSteps: skipSteps),
+      options.toParamsEnv(sshPort: sshPort, regenerate: regenerate, resume: resume, skipSteps: skipSteps),
     );
     const launch =
         ': > $_events; setsid nohup bash ${RemoteScripts.setup} $_params > $_events 2>&1 < /dev/null & echo \$! > $_pid';

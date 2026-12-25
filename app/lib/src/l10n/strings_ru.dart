@@ -293,7 +293,7 @@ class RuStrings extends AppStrings {
   String get restartInstall => 'Перезапустить установку';
   @override
   String get restartInstallConfirm =>
-      'Текущий запуск будет остановлен и начнётся заново. Пройденные шаги повторятся быстро, ключи и конфиги сохранятся.';
+      'Все шаги выполнятся заново с самого начала. Ключи и конфиги сохранятся.';
   @override
   String connectStage(ConnectStage stage) => switch (stage) {
     ConnectStage.resolve => 'Ищем сервер…',
@@ -369,7 +369,7 @@ class RuStrings extends AppStrings {
     'checksum_mismatch': 'Файл с {url} не прошёл проверку целостности и не использован.',
     'hy_user_missing': 'Установщик Hysteria2 не создал служебного пользователя.',
     'hy_not_running': 'Hysteria2 не запустилась.',
-    'client_config_rejected': 'Xray отверг сгенерированный клиентский конфиг.',
+    'client_config_rejected': 'Xray отверг сгенерированный клиентский конфиг. Причина — в логе шага.',
     'tunnel_failed': 'Основной туннель не прошёл проверку.',
     'xui_detected': 'Работает панель x-ui, она может занимать порт {port}.',
     'sni_unreachable': '{sni} не ответил по TLS 1.3 — REALITY с ним может не работать.',

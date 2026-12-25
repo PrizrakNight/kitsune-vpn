@@ -19,7 +19,7 @@ source "$PARAMS"
 : "${DOMAIN:=}" "${EMAIL:=}" "${REALITY_SNI:=auto}" "${CLIENTS:=}" "${DEFAULT_CLIENT:=main}"
 : "${SSH_PORT:=22}" "${XRAY_PORT:=443}" "${HY_PORT:=443}" "${ENABLE_HY:=1}" "${HY_OBFS:=0}"
 : "${ENABLE_FW:=1}" "${DISABLE_PASSWORD:=0}" "${REGENERATE:=0}" "${TEST_SITES:=}" "${ADBLOCK:=0}"
-: "${EVENTS:=0}" "${SKIP:=}" "${AUTO:=0}"
+: "${EVENTS:=0}" "${SKIP:=}" "${RESUME:=0}" "${AUTO:=0}"
 IFS=',' read -r -a CLIENT_LIST <<<"$CLIENTS"
 IFS=',' read -r -a TEST_LIST <<<"$TEST_SITES"
 
@@ -30,6 +30,7 @@ SERVER_ENV="$STATE_DIR/server.env"
 CLIENTS_SH="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/kitsune-clients.sh"
 LEGACY_STATE=/etc/protectedvpn/state.env
 STATE="$STATE_DIR/state.env"
+PROGRESS="$STATE_DIR/progress"   # steps finished by an install that has not completed yet
 LOG=/var/log/kitsune-setup.log
 NOTES="$(mktemp)"; NOTES_TXT="$(mktemp)"
 WEBROOT=/var/www/kitsune
@@ -194,6 +195,24 @@ print_notes() {
 step_log() { awk 'index($0,"==== ")==1{buf=""; next} {buf=buf $0 "\n"} END{printf "%s", buf}' "$LOG"; }
 
 TOTAL=0; CUR=0
+# Identifies the scripts and settings of this run: finished steps are only reused when both match.
+run_fingerprint() {
+  { cat "$(readlink -f "${BASH_SOURCE[0]}")" "$CLIENTS_SH"
+    printf '%s\n' "$DOMAIN" "$EMAIL" "$REALITY_SNI" "$DEFAULT_CLIENT" "$CLIENTS" "$SSH_PORT" "$XRAY_PORT" "$HY_PORT" \
+      "$ENABLE_HY" "$HY_OBFS" "$ENABLE_FW" "$DISABLE_PASSWORD" "$TEST_SITES" "$ADBLOCK"
+  } | sha256sum | cut -d' ' -f1
+}
+
+# Keeps the finished steps of the previous run with RESUME=1; otherwise starts from scratch.
+init_progress() {
+  local id; id="$(run_fingerprint)"
+  [[ "$RESUME" == 1 && "$REGENERATE" != 1 && "$(head -n1 "$PROGRESS" 2>/dev/null)" == "$id" ]] && return 0
+  printf '%s\n' "$id" >"$PROGRESS"
+}
+
+# Seconds step $1 took in the run being resumed; empty when it has to run.
+finished_in() { awk -v id="$1" 'NR > 1 && $1 == id {print $2; exit}' "$PROGRESS"; }
+
 run_step() { # $1 = title, $2 = function, $3 = 1 if the step may be skipped
   local title="$1" fn="$2" skippable="${3:-0}" rc pid start i el cols w act ans na tl
   local skip_json; skip_json=$([[ "$skippable" == 1 ]] && echo true || echo false)
@@ -203,6 +222,11 @@ run_step() { # $1 = title, $2 = function, $3 = 1 if the step may be skipped
   ev "{\"e\":\"step\",\"i\":$CUR,\"n\":$TOTAL,\"id\":$(jstr "$fn"),\"title\":$(jstr "$title"),\"skippable\":$skip_json}"
   if [[ " $SKIP " == *" $fn "* && "$skippable" == 1 ]]; then
     echo "  Skipped on request."; ev "{\"e\":\"skipped\",\"i\":$CUR,\"id\":$(jstr "$fn")}"; return 0
+  fi
+  el="$(finished_in "$fn")"
+  if [[ -n "$el" ]]; then
+    echo "  ${GR}[OK]${R0} already done"
+    ev "{\"e\":\"ok\",\"i\":$CUR,\"id\":$(jstr "$fn"),\"sec\":$el,\"notes\":[]}"; return 0
   fi
   while true; do
     : >"$NOTES"; : >"$NOTES_TXT"
@@ -233,6 +257,7 @@ run_step() { # $1 = title, $2 = function, $3 = 1 if the step may be skipped
     (( INTERACTIVE )) && printf '\r\e[K'
     if (( rc == 0 )); then
       echo "  ${GR}[OK]${R0} done in ${el}s"
+      echo "$fn $el" >>"$PROGRESS"
       print_notes
       ev "{\"e\":\"ok\",\"i\":$CUR,\"id\":$(jstr "$fn"),\"sec\":$el,\"notes\":$(notes_json)}"
       return 0
@@ -727,7 +752,8 @@ step_links() {
     n="$(jq -r .id <<<"$c")"
     jq '.smart_json' <<<"$c" >"$OUT/xray-$n-smart.json"
     jq '.full_json' <<<"$c" >"$OUT/xray-$n-full.json"
-    "$XRAY_BIN" run -test -c "$OUT/xray-$n-smart.json" >/dev/null || fail client_config_rejected "Xray rejected the generated client config."
+    # Xray prints the reason to stdout, so it must reach the step log.
+    "$XRAY_BIN" run -test -c "$OUT/xray-$n-smart.json" || fail client_config_rejected "Xray rejected the generated client config (see the step log)."
     jq -r '[.vless, .hysteria2] | map(select(. != "")) | join("\n")' <<<"$c" >"$OUT/links-$n.txt"
     qrencode -s 8 -m 2 -o "$OUT/qr-$n.png" "$(jq -r .vless <<<"$c")"
   done < <(jq -c '.clients[] | select(.active)' <<<"$listing")
@@ -782,7 +808,7 @@ step_verify() {
         --arg pbk "$PUBLIC_KEY" --arg sid "$SHORT_ID" --arg path "$XHTTP_PATH" '
   { log:{loglevel:"warning"},
     inbounds:[{listen:"127.0.0.1",port:10808,protocol:"socks",settings:{udp:false}}],
-    outbounds:[{protocol:"vless",settings:{vnext:[{address:$ip,port:$port,users:[{id:$id,encryption:"none"}]}]},
+    outbounds:[{protocol:"vless",settings:{address:$ip,port:$port,id:$id,encryption:"none"},
       streamSettings:{network:"xhttp",xhttpSettings:{path:$path,mode:"auto"},security:"reality",
         realitySettings:{serverName:$sni,fingerprint:"chrome",publicKey:$pbk,password:$pbk,shortId:$sid}}}]}' >"$cfg"
   "$XRAY_BIN" run -c "$cfg" & pid=$!
@@ -871,6 +897,7 @@ STEPS+=("Hardening (fail2ban, auto-updates, SSH)|step_hardening|1"
         "Generating links, subscriptions and QR codes|step_links|0"
         "Verification: real tunnel tests|step_verify|1")
 TOTAL=${#STEPS[@]}
+init_progress
 
 echo "${DIM}Detailed log on the server: $LOG${R0}"
 for s in "${STEPS[@]}"; do
@@ -878,7 +905,7 @@ for s in "${STEPS[@]}"; do
   run_step "$title" "$fn" "$skip"
 done
 chown -R --reference="$WORKDIR" "$WORKDIR/out" 2>/dev/null || true
-rm -f "$NOTES" "$NOTES_TXT"
+rm -f "$NOTES" "$NOTES_TXT" "$PROGRESS"
 echo
 echo "${GR}${B}Server is ready.${R0}"
 if [[ "$EVENTS" == 1 && -f "$WORKDIR/out/summary.json" ]]; then

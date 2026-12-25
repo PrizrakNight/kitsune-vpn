@@ -79,6 +79,34 @@ void main() {
     timeout: timeout,
   );
 
+  test(
+    'retrying a failed step does not repeat the finished ones',
+    () async {
+      const serverEnv = '/etc/kitsune/server.env';
+      const countRuns = 'grep -c "^==== " /var/log/kitsune-setup.log';
+      Future<String> onServer(String command) async {
+        final connection = await access.connect(server);
+        try {
+          return (await connection.run(command)).stdout.trim();
+        } finally {
+          connection.close();
+        }
+      }
+
+      await onServer('chattr +i $serverEnv');
+      final before = await _install(access, installer, server, failsAt: 'step_links');
+      await onServer('chattr -i $serverEnv');
+      final runsBefore = int.parse(await onServer(countRuns));
+
+      final after = await _install(access, installer, server, resume: true);
+      final runsAfter = int.parse(await onServer(countRuns));
+      expect(after.take(before.length).map((s) => s.id), before.map((s) => s.id));
+      expect(runsAfter - runsBefore, 2, reason: 'only step_links and step_verify should run');
+    },
+    skip: skip,
+    timeout: timeout,
+  );
+
   test('security audit runs on the installed server', () async {
     final report = await const SecurityAuditor().audit(server);
     stdout.writeln('security score: ${report.score}');
@@ -116,7 +144,16 @@ const Duration _stuckAfter = Duration(minutes: 4);
 
 /// Runs the installer like the app does: reconnects when the connection drops and fails
 /// when a step reports an error or stops making progress.
-Future<List<StepFinished>> _install(ServerAccess access, Installer installer, Server server) async {
+///
+/// With [failsAt], the install has to fail at that step, and the steps finished before it are
+/// returned.
+Future<List<StepFinished>> _install(
+  ServerAccess access,
+  Installer installer,
+  Server server, {
+  bool resume = false,
+  String? failsAt,
+}) async {
   final clock = Stopwatch()..start();
   final finished = <StepFinished>[];
   var started = false;
@@ -130,7 +167,7 @@ Future<List<StepFinished>> _install(ServerAccess access, Installer installer, Se
     try {
       connection = await access.connect(server);
       if (!started) {
-        await installer.start(connection, options: const InstallOptions(), sshPort: server.port);
+        await installer.start(connection, options: const InstallOptions(), sshPort: server.port, resume: resume);
         started = true;
         log('installer started');
       }
@@ -150,6 +187,9 @@ Future<List<StepFinished>> _install(ServerAccess access, Installer installer, Se
             log('step ${event.id} finished in ${event.seconds} s');
           case StepSkipped(:final id):
             log('step $id skipped');
+          case StepFailed() when event.id == failsAt:
+            log('step ${event.id} failed as expected');
+            return finished;
           case StepFailed():
             fail('step ${event.id} failed (exit ${event.exitCode}): ${event.error?.text}\n${event.log.join('\n')}');
           case InstallFinished():

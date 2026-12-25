@@ -73,7 +73,6 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
   bool _finished = false;
   bool _installerStopped = false;
 
-  /// When the running step started, to offer a restart if it hangs.
   /// When the installer last showed any sign of progress: a new step or a new log line.
   DateTime? _lastProgressAt;
   static const Duration _stuckAfter = Duration(minutes: 3);
@@ -134,8 +133,9 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
   }
 
   /// Starts or re-attaches to the installer. With [keepError], the last connection error
-  /// stays on screen until the new attempt connects, so it can still be read.
-  Future<void> _run({required bool start, bool keepError = false}) async {
+  /// stays on screen until the new attempt connects, so it can still be read. With [resume],
+  /// a started installer continues after the steps that are already done.
+  Future<void> _run({required bool start, bool resume = false, bool keepError = false}) async {
     final server = _server;
     if (server == null) return;
     final store = StoreScope.read(context);
@@ -181,7 +181,13 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
       _connection = connection;
       if (start) {
         await store.put(server.copyWith(status: ServerStatus.installing));
-        await widget.installer.start(connection, options: server.options, sshPort: server.port, skipSteps: _skipSteps);
+        await widget.installer.start(
+          connection,
+          options: server.options,
+          sshPort: server.port,
+          resume: resume,
+          skipSteps: _skipSteps,
+        );
       }
       _subscription = widget.installer
           .follow(connection)
@@ -452,7 +458,7 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
       return [
         Text(s.stepsSaved(done), textAlign: TextAlign.center, style: TextStyles.caption),
         FilledButton.icon(
-          onPressed: () => _run(start: true),
+          onPressed: () => _run(start: true, resume: true),
           icon: const Icon(Icons.refresh),
           label: Text(s.retryStep),
         ),
@@ -463,7 +469,7 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
                 child: OutlinedButton(
                   onPressed: () {
                     _skipSteps.add(failure.id);
-                    _run(start: true);
+                    _run(start: true, resume: true);
                   },
                   child: Text(s.skipStep),
                 ),
@@ -475,12 +481,13 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
             ),
           ],
         ),
+        TextButton(onPressed: _confirmRestart, child: Text(s.restartInstall)),
       ];
     }
     if (_installerStopped) {
       return [
         FilledButton.icon(
-          onPressed: () => _run(start: true),
+          onPressed: () => _run(start: true, resume: true),
           icon: const Icon(Icons.refresh),
           label: Text(s.retryStep),
         ),

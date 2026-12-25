@@ -170,7 +170,7 @@ xray_client_config() {
     ],
     outbounds: [
       { tag: "proxy", protocol: "vless",
-        settings: { vnext: [ { address: $ip, port: $port, users: [ { id: $id, encryption: "none", flow: "" } ] } ] },
+        settings: { address: $ip, port: $port, id: $id, encryption: "none" },
         streamSettings: { network: "xhttp", xhttpSettings: { path: $path, mode: "auto" },
           security: "reality",
           realitySettings: { serverName: $sni, fingerprint: "chrome", publicKey: $pbk, password: $pbk, shortId: $sid, spiderX: "/" } } },
