@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,20 +10,29 @@ import 'package:kitsune/src/models/install_event.dart';
 import 'package:kitsune/src/models/install_options.dart';
 import 'package:kitsune/src/models/security.dart';
 import 'package:kitsune/src/models/server.dart';
+import 'package:kitsune/src/models/vpn_status.dart';
 import 'package:kitsune/src/services/client_manager.dart';
 import 'package:kitsune/src/services/installer.dart';
 import 'package:kitsune/src/services/security_auditor.dart';
 import 'package:kitsune/src/services/server_access.dart';
 import 'package:kitsune/src/services/server_repository.dart';
 import 'package:kitsune/src/services/ssh_client.dart';
+import 'package:kitsune/src/services/vpn_platform.dart';
 import 'package:kitsune/src/state/server_store.dart';
+import 'package:kitsune/src/state/vpn_store.dart';
 import 'package:kitsune/src/theme/kitsune_theme.dart';
 import 'package:kitsune/src/ui/screens/fix_wizard_screen.dart';
 import 'package:kitsune/src/ui/screens/home_screen.dart';
 import 'package:kitsune/src/ui/screens/install_screen.dart';
+import 'package:kitsune/src/ui/screens/onboarding_view.dart';
 import 'package:kitsune/src/ui/screens/security_screen.dart';
 import 'package:kitsune/src/ui/screens/server_screen.dart';
+import 'package:kitsune/src/ui/screens/shell_screen.dart';
+import 'package:kitsune/src/ui/screens/vpn/connection_screen.dart';
+import 'package:kitsune/src/ui/screens/vpn/routing_screen.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'support/fake_vpn_platform.dart';
 
 /// Renders the README screenshots into `docs/screenshots` with demo data.
 ///
@@ -36,13 +46,13 @@ void main() {
   });
 
   testWidgets('01 welcome', (tester) async {
-    await _show(tester, const HomeScreen());
+    await _show(tester, const OnboardingView());
     await tester.pump(const Duration(seconds: 2));
     await _capture(tester, '01-welcome');
   }, skip: skip != null);
 
   testWidgets('02 servers', (tester) async {
-    await _show(tester, const HomeScreen(resumeInstall: false), servers: _servers);
+    await _show(tester, const HomeScreen(), servers: _servers);
     await _capture(tester, '02-servers');
   }, skip: skip != null);
 
@@ -101,12 +111,74 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await _capture(tester, '07-fix');
   }, skip: skip != null);
+
+  testWidgets('08 vpn', (tester) async {
+    await _show(tester, const ShellScreen(resumeInstall: false), vpn: await _demoVpn());
+    await _capture(tester, '08-vpn');
+    await tester.tap(find.text('Servers'));
+    await tester.pump(const Duration(seconds: 1));
+    await _capture(tester, '09-swap');
+    await tester.tap(find.text('Settings'));
+    await tester.pump(const Duration(seconds: 1));
+    await _capture(tester, '10-settings');
+  }, skip: skip != null);
+
+  testWidgets('11 connection', (tester) async {
+    await _show(tester, const ConnectionScreen(), vpn: await _demoVpn());
+    await _capture(tester, '11-connection');
+    await tester.pump(const Duration(seconds: 1));
+  }, skip: skip != null);
+
+  testWidgets('12 routing', (tester) async {
+    await _show(tester, const RoutingScreen(), vpn: await _demoVpn());
+    await tester.pump(const Duration(seconds: 1));
+    await _capture(tester, '12-routing');
+  }, skip: skip != null);
 }
 
 const Size _screen = Size(390, 844);
 const double _pixelRatio = 2;
 
-Future<void> _show(WidgetTester tester, Widget screen, {List<Server> servers = const []}) async {
+/// A client connected to the first of four profiles, with some traffic behind it.
+Future<VpnStore> _demoVpn() async {
+  final platform = FakeVpnPlatform(
+    appList: const [
+      InstalledApp(package: 'org.bank', name: 'Bank', system: false),
+      InstalledApp(package: 'org.maps', name: 'Maps', system: false),
+      InstalledApp(package: 'org.video', name: 'Video', system: false),
+    ],
+  );
+  final store = VpnStore(platform: platform);
+  await store.load();
+  final ids = store.add([
+    vpnFields('Amsterdam · XHTTP'),
+    {...vpnFields('Amsterdam · Hysteria2'), 'protocol': 'hysteria2', 'transport': '', 'security': 'tls'},
+    vpnFields('Helsinki · XHTTP', address: '203.0.113.80'),
+    vpnFields('From a friend', address: '198.51.100.7'),
+  ]);
+  for (final (i, latency) in [42, 47, 61, 238].indexed) {
+    platform.latency[ids[i]] = latency;
+    if (i < 3) store.setInSwap(ids[i], true);
+  }
+  await store.measure();
+  store.change({'bypassApps': ['org.bank']});
+  final status = connectedTo(ids.first);
+  for (var i = 0; i < VpnStore.historyLength; i++) {
+    final wave = 1 + math.sin(i / 5) * 0.5 + math.sin(i / 1.7) * 0.15;
+    platform.controller.add(
+      VpnStatus(
+        phase: VpnPhase.connected,
+        activeId: status.activeId,
+        down: (status.down * wave * i / VpnStore.historyLength).round(),
+        up: (status.up * wave).round(),
+      ),
+    );
+  }
+  platform.controller.add(status);
+  return store;
+}
+
+Future<void> _show(WidgetTester tester, Widget screen, {List<Server> servers = const [], VpnStore? vpn}) async {
   debugDisableShadows = false;
   addTearDown(() => debugDisableShadows = true);
   tester.view.physicalSize = _screen * _pixelRatio;
@@ -118,14 +190,17 @@ Future<void> _show(WidgetTester tester, Widget screen, {List<Server> servers = c
   await tester.pumpWidget(
     StoreScope(
       store: store,
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: buildKitsuneTheme(),
-        locale: const Locale('en'),
-        supportedLocales: AppStrings.supportedLocales,
-        localizationsDelegates: const [AppStrings.delegate, ...GlobalMaterialLocalizations.delegates],
-        localeResolutionCallback: resolveLocale,
-        home: screen,
+      child: VpnScope(
+        store: vpn ?? VpnStore(platform: FakeVpnPlatform()),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: buildKitsuneTheme(),
+          locale: const Locale('en'),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [AppStrings.delegate, ...GlobalMaterialLocalizations.delegates],
+          localeResolutionCallback: resolveLocale,
+          home: screen,
+        ),
       ),
     ),
   );

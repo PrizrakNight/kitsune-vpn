@@ -9,6 +9,7 @@ import '../../theme/palette.dart';
 import '../widgets/common.dart';
 import '../widgets/visuals.dart';
 import 'add_server_screen.dart';
+import 'vpn/import_screen.dart';
 
 /// First-launch screen shown while no servers are added.
 class OnboardingView extends StatelessWidget {
@@ -85,6 +86,11 @@ class OnboardingView extends StatelessWidget {
               onPressed: () => openScreen(context, const AddServerScreen()),
               icon: const Icon(Icons.add),
               label: Text(s.addFirstServer),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton(
+              onPressed: () => openScreen(context, const ImportScreen()),
+              child: Text(s.vpn.haveConfig),
             ),
             TextButton(onPressed: () => _showVpsTips(context), child: Text(s.whichVps)),
           ],
