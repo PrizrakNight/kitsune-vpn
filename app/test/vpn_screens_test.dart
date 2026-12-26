@@ -8,6 +8,10 @@ import 'package:kitsune/src/services/vpn_platform.dart';
 import 'package:kitsune/src/state/server_store.dart';
 import 'package:kitsune/src/state/vpn_store.dart';
 import 'package:kitsune/src/theme/kitsune_theme.dart';
+import 'package:kitsune/src/ui/screens/add_server_screen.dart';
+import 'package:kitsune/src/ui/screens/home_screen.dart';
+import 'package:kitsune/src/ui/screens/install_options_screen.dart';
+import 'package:kitsune/src/ui/screens/server_screen.dart';
 import 'package:kitsune/src/ui/screens/shell_screen.dart';
 import 'package:kitsune/src/ui/screens/vpn/advanced_settings_screen.dart';
 import 'package:kitsune/src/ui/screens/vpn/connection_screen.dart';
@@ -18,13 +22,18 @@ import 'package:kitsune/src/ui/screens/vpn/profile_screen.dart';
 import 'package:kitsune/src/ui/screens/vpn/routing_screen.dart';
 import 'package:kitsune/src/ui/screens/vpn/rules_screen.dart';
 import 'package:kitsune/src/ui/screens/vpn/usage_screen.dart';
+import 'package:kitsune/src/ui/widgets/common.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_vpn_platform.dart';
 
-class _NoServers extends ServerRepository {
+class _Servers extends ServerRepository {
+  _Servers(this.servers);
+
+  final List<Server> servers;
+
   @override
-  Future<List<Server>> load() async => const [];
+  Future<List<Server>> load() async => servers;
 
   @override
   Future<void> save(List<Server> servers) async {}
@@ -35,15 +44,38 @@ const List<InstalledApp> _apps = [
   InstalledApp(package: 'org.video', name: 'Video', system: false),
 ];
 
+Server _machine(ServerStatus status) => Server(
+  id: 's1',
+  host: '203.0.113.9',
+  port: 22,
+  username: 'root',
+  privateKeyPem: '',
+  publicKeyBody: '',
+  name: 'Amsterdam',
+  status: status,
+  summary: status == ServerStatus.ready
+      ? ServerSummary.fromJson({
+          'clients': [
+            {'id': 'main', 'name': 'main', 'vless': 'a=203.0.113.9:443', 'hysteria2': 'b=203.0.113.9:8443'},
+          ],
+        })
+      : null,
+);
+
 void main() {
   late FakeVpnPlatform platform;
   late VpnStore vpn;
 
-  Future<void> show(WidgetTester tester, Widget screen, {Locale locale = const Locale('en')}) async {
+  Future<void> show(
+    WidgetTester tester,
+    Widget screen, {
+    Locale locale = const Locale('en'),
+    List<Server> machines = const [],
+  }) async {
     tester.view.physicalSize = const Size(360, 720);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final servers = ServerStore(repository: _NoServers());
+    final servers = ServerStore(repository: _Servers(machines));
     await servers.load();
     await tester.pumpWidget(
       StoreScope(
@@ -193,6 +225,46 @@ void main() {
     expect(find.text('I already have a config'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  testVpn('leads to the unfinished installation instead of a foreign config', (tester) async {
+    vpn.remove([for (final profile in vpn.profiles) profile.id]);
+    await show(tester, const ShellScreen(), machines: [_machine(ServerStatus.added)]);
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('VPN')));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('FINISH SETUP'));
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(find.byType(InstallOptionsScreen), findsOneWidget);
+    expect(platform.starts, 0);
+  });
+
+  testVpn('connects right from the screen of a ready server', (tester) async {
+    await show(tester, const ShellScreen(), machines: [_machine(ServerStatus.ready)]);
+    await tester.pump(const Duration(seconds: 1));
+    openScreen(tester.element(find.byType(NavigationBar)), const ServerScreen(serverId: 's1'));
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    await tester.tap(find.text('Connect'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(find.byType(ServerScreen), findsNothing);
+    expect(find.text('Not connected'), findsOneWidget);
+    expect(vpn.primary!.id, 's1:x');
+    expect(platform.starts, 1);
+    await tester.pump(const Duration(seconds: 12));
+  });
+
+  testVpn('invites to get a server when there are only foreign configs', (tester) async {
+    await show(tester, const HomeScreen());
+    await tester.tap(find.text('Add server'));
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(find.byType(AddServerScreen), findsOneWidget);
   });
 
   testVpn('sends an app past the VPN', (tester) async {

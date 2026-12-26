@@ -17,10 +17,6 @@ import 'vpn/import_screen.dart';
 import 'vpn/profiles_view.dart';
 import 'vpn/vpn_screen.dart';
 
-/// Actions the app can be opened with; they match the constants of `MainActivity`.
-const String _openServers = 'io.github.prizraknight.kitsune.SERVERS';
-const String _connect = 'io.github.prizraknight.kitsune.CONNECT';
-
 enum _ServersTab { profiles, machines }
 
 /// Frame of the app: the VPN, Servers and Settings tabs above a navigation bar that is always there.
@@ -90,9 +86,9 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
     switch (text) {
-      case _openServers:
+      case openServersAction:
         setState(() => _tab = 1);
-      case _connect:
+      case connectAction:
         setState(() => _tab = 0);
         if (!VpnScope.read(context).status.isOn) unawaited(toggleVpn(context));
       default:
