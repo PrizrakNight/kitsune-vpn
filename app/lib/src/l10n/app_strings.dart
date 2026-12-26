@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/connection_probe.dart';
 import 'strings_en.dart';
 import 'strings_ru.dart';
+import 'vpn_strings.dart';
 
 /// User-facing strings. Every supported language implements all members.
 abstract class AppStrings {
@@ -19,6 +20,9 @@ abstract class AppStrings {
   /// Replaces `{name}` placeholders in [template] with values from [args].
   static String format(String template, Map<String, Object?> args) =>
       template.replaceAllMapped(RegExp(r'\{(\w+)\}'), (m) => '${args[m.group(1)] ?? m.group(0)}');
+
+  /// Strings of the VPN client.
+  VpnStrings get vpn;
 
   // General
   String get appName => 'Kitsune';
