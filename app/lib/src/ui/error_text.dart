@@ -1,9 +1,13 @@
+import 'dart:io';
+
 import '../l10n/app_strings.dart';
 import '../services/remote_scripts.dart';
 import '../services/security_auditor.dart';
 import '../services/ssh_client.dart';
+import '../services/vpn_platform.dart';
+import 'vpn_format.dart';
 
-/// User-facing text for an error thrown by the SSH layer.
+/// User-facing text for an error thrown by a service.
 String errorText(AppStrings s, Object error) => switch (error) {
   SshException(failure: SshFailure.noNetwork) => s.errNoNetwork,
   SshException(failure: SshFailure.hostNotFound) => s.errHostNotFound,
@@ -25,5 +29,8 @@ String errorText(AppStrings s, Object error) => switch (error) {
   RemoteScriptException(code: 'name_taken') => s.errNameTaken,
   RemoteScriptException(code: 'busy') => s.errServerBusy,
   RemoteScriptException(code: 'invalid_name') => s.clientNameInvalid,
+  VpnException(:final message) => vpnErrorText(s, message),
+  FormatException() => s.vpn.errorUnreadable,
+  IOException() => s.vpn.errorDownload,
   _ => s.unknownError,
 };
