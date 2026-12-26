@@ -1,7 +1,7 @@
 name: kitsune
 description: Set up and harden a private VPN server from your phone.
 publish_to: 'none'
-version: 0.3.1+5
+version: 0.3.2+6
 
 environment:
   sdk: ^3.13.0
