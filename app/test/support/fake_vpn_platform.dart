@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:kitsune/src/models/vpn_status.dart';
 import 'package:kitsune/src/services/vpn_platform.dart';
 
-/// VPN service that lives in memory. A link is understood as `name=address:port`.
+/// VPN service that lives in memory. Links are understood as `name=address:port` or by their address.
 class FakeVpnPlatform extends VpnPlatform {
   FakeVpnPlatform({this.usageData = const {}, this.appList = const []});
 
@@ -28,7 +28,10 @@ class FakeVpnPlatform extends VpnPlatform {
     var skipped = 0;
     for (final line in text.split('\n').where((line) => line.isNotEmpty)) {
       final match = RegExp(r'^(.+)=(.+):(\d+)$').firstMatch(line);
-      if (match == null) {
+      final link = Uri.tryParse(line);
+      if (link != null && link.isScheme('vless') || link != null && link.isScheme('hysteria2')) {
+        profiles.add(vpnFields(Uri.decodeComponent(link.fragment), address: link.host, port: link.port));
+      } else if (match == null) {
         skipped++;
       } else {
         profiles.add(vpnFields(match[1]!, address: match[2]!, port: int.parse(match[3]!)));
@@ -105,7 +108,7 @@ Map<String, Object?> vpnFields(String name, {String address = '203.0.113.5', int
 };
 
 /// Status of a session connected to the profile [id].
-VpnStatus connectedTo(String id, {bool onReserve = false}) => VpnStatus.fromJson({
+VpnStatus connectedTo(String id, {bool onReserve = false, Map<String, int> reserves = const {}}) => VpnStatus.fromJson({
   'state': 'running',
   'core': {
     'phase': 'connected',
@@ -119,7 +122,7 @@ VpnStatus connectedTo(String id, {bool onReserve = false}) => VpnStatus.fromJson
     'ads': 128,
     'address': '203.0.113.24',
     'country': 'NL',
-    'latency': {id: 42},
+    'latency': {id: 42, ...reserves},
     'events': [
       {'time': DateTime.now().millisecondsSinceEpoch, 'kind': 'connected', 'node': id},
     ],
