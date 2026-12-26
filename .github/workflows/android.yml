@@ -31,9 +31,50 @@ jobs:
       - name: Client configs across Xray versions
         run: tool/check_versions.sh
 
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+
+      - name: Check
+        working-directory: core
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
+          go vet ./...
+
+      - name: Test
+        run: |
+          tool/fetch_geodata.sh "$RUNNER_TEMP/geo"
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/xray.zip" \
+            "https://github.com/XTLS/Xray-core/releases/download/$(cat "$RUNNER_TEMP/geo/version")/Xray-linux-64.zip"
+          unzip -oq "$RUNNER_TEMP/xray.zip" -d "$RUNNER_TEMP/xray"
+          cd core
+          KITSUNE_ASSETS="$RUNNER_TEMP/geo" KITSUNE_XRAY="$RUNNER_TEMP/xray/xray" go test ./...
+
+      - name: Build for Android
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          tool/build_core.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: core
+          path: |
+            app/android/app/libs
+            app/android/app/src/main/assets/geo
+          if-no-files-found: error
+          retention-days: 1
+
   build:
     runs-on: ubuntu-latest
-    needs: server-scripts
+    needs: [server-scripts, core]
     defaults:
       run:
         working-directory: app
@@ -55,6 +96,11 @@ jobs:
       - name: Bundle server scripts
         working-directory: .
         run: tool/sync_server_assets.sh
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: core
+          path: app/android/app
 
       - name: Install dependencies
         id: deps
@@ -142,10 +188,59 @@ jobs:
   e2e:
     uses: ./.github/workflows/e2e.yml
 
+  client-e2e:
+    runs-on: ubuntu-latest
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [29, 34]
+    name: client (Android API ${{ matrix.api-level }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kitsune-apk
+          path: dist
+
+      - name: Prepare the test server
+        run: |
+          tool/fetch_geodata.sh xray
+          curl -fsSL --retry 5 --retry-all-errors -o xray.zip \
+            "https://github.com/XTLS/Xray-core/releases/download/$(cat xray/version)/Xray-linux-64.zip"
+          unzip -oq xray.zip xray -d xray
+
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Use the client on an emulator
+        uses: ReactiveCircus/android-emulator-runner@e93c997dcab69054e999e3924af3d21c4a736e13 # v2.9.0
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: python3 tool/e2e_android.py dist/kitsune-*-x86_64.apk xray/xray
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: client-screens-${{ matrix.api-level }}
+          path: e2e-screens
+          if-no-files-found: ignore
+
   release:
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
     runs-on: ubuntu-latest
-    needs: [build, e2e]
+    needs: [build, e2e, client-e2e]
     permissions:
       contents: write
     steps:

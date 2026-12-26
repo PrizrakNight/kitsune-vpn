@@ -56,3 +56,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    implementation(files("libs/kitsune-core.aar"))
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+}

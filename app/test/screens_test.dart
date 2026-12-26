@@ -16,6 +16,7 @@ import 'package:kitsune/src/ui/screens/fix_wizard_screen.dart';
 import 'package:kitsune/src/ui/screens/home_screen.dart';
 import 'package:kitsune/src/ui/screens/install_options_screen.dart';
 import 'package:kitsune/src/ui/screens/install_screen.dart';
+import 'package:kitsune/src/ui/screens/onboarding_view.dart';
 import 'package:kitsune/src/ui/screens/security_result_screen.dart';
 import 'package:kitsune/src/ui/screens/security_screen.dart';
 import 'package:kitsune/src/ui/screens/server_screen.dart';
@@ -212,12 +213,12 @@ void main() {
   for (final locale in AppStrings.supportedLocales) {
     group('screens render without layout errors (${locale.languageCode})', () {
       testWidgets('onboarding', (tester) async {
-        await _pump(tester, const HomeScreen(), locale: locale);
+        await _pump(tester, const OnboardingView(), locale: locale);
         expect(find.text('KITSUNE'), findsOneWidget);
       });
 
       testWidgets('server list', (tester) async {
-        await _pump(tester, const HomeScreen(resumeInstall: false), locale: locale, servers: _servers);
+        await _pump(tester, const HomeScreen(), locale: locale, servers: _servers);
         await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
         await tester.pump();
       });
