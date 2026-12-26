@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="task_channel">Фоновые задачи</string>
+    <string name="vpn_channel">VPN-подключение</string>
+    <string name="vpn_connect">Подключить</string>
+    <string name="vpn_disconnect">Отключить</string>
+    <string name="vpn_change_server">Сменить сервер</string>
+    <string name="vpn_connected">Защищено</string>
+    <string name="vpn_connecting">Подключаемся…</string>
+    <string name="vpn_reconnecting">Восстанавливаем связь…</string>
+    <string name="vpn_offline">Нет сети</string>
+    <string name="vpn_failed">Не удалось подключиться</string>
+    <string name="vpn_blocked">Трафик заблокирован, чтобы ничего не утекло мимо VPN</string>
+    <string name="vpn_off">Выключено</string>
+    <string name="vpn_speed">%1$s Мбит/с</string>
 </resources>

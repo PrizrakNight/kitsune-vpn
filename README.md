@@ -50,9 +50,9 @@ Kitsune talks only to your server. There is no Kitsune cloud, no account and no 
    provider's email (or paste an SSH key) and tap **Install VPN**. Kitsune signs in once, installs its own
    key and shows every step live. You can close the app: the installer keeps running on the server,
    and Kitsune picks up where it left off when you come back.
-4. **Connect.** Open the server, copy a config and import it into
-   [v2rayNG](https://github.com/2dust/v2rayNG) or any other Xray client, from the clipboard or by QR
-   code.
+4. **Connect.** Tap the big button on the **VPN** tab. For other people and devices, copy a config
+   and import it into Kitsune, [v2rayNG](https://github.com/2dust/v2rayNG) or any other Xray client,
+   from the clipboard or by QR code.
 
 Kitsune checks the server before installing and adapts to small plans: it waits for the system's own
 updates, adds swap on servers with little memory and warns you when the provider throttles the CPU.
@@ -63,6 +63,12 @@ updates, adds swap on servers with little memory and warns you when the provider
 with VLESS + XHTTP + REALITY: to an observer, your traffic looks like an ordinary visit to a popular
 website. A [Hysteria2](https://github.com/apernet/hysteria) backup tunnel is ready in case the main
 one is throttled.
+
+**A client that keeps you connected.** The built-in client runs apart from the app, survives network
+changes and phone restarts, and shows your speed and traffic. With **Swap**, it moves to a working
+server by itself when the current one fails or gets slow. Choose which sites and apps bypass the VPN,
+or add configs from elsewhere: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, MASQUE, SOCKS
+and HTTP links, subscriptions, QR codes and Xray configs all work.
 
 **Configs for everyone.** Make a separate config for each person or device, with an optional expiry
 (1 day, 3 days, 30 days or any date). Copy it, show it as a QR code, and revoke it at any time
@@ -105,6 +111,7 @@ Kitsune is a Flutter app for Android plus a set of shell scripts that run on the
 
 ```
 app/          Flutter application (Android)
+  android/    VPN service, quick settings tile and platform channels (Kotlin)
   lib/src/
     l10n/       English and Russian strings
     models/     Plain data types and parsers
@@ -113,6 +120,12 @@ app/          Flutter application (Android)
     theme/      Palette, typography, Material theme
     ui/         Screens and widgets
   test/       Unit, widget, SSH and end-to-end tests
+core/         VPN core (Go): Xray, share links, client configs, Swap
+  profile/    Share links and Xray outbounds
+  config/     Client configs
+  swap/       Rules for moving between servers
+  tunnel/     The running session
+  bridge/     API for the app
 server/       Shell scripts that run on the VPS (see server/PROTOCOL.md)
 tool/         Developer and CI scripts
 docs/         Icon and screenshots used by the README
@@ -124,10 +137,12 @@ documented in [server/PROTOCOL.md](server/PROTOCOL.md).
 
 ### Building
 
-Requires Flutter (stable channel, 3.47 or newer) and JDK 17.
+Requires Flutter (stable channel, 3.47 or newer), JDK 17, and Go 1.27 with the Android NDK for the
+VPN core.
 
 ```sh
 tool/sync_server_assets.sh   # bundle server/*.sh into the app
+tool/build_core.sh           # build the VPN core and download its routing data
 cd app
 flutter pub get
 flutter analyze
@@ -135,7 +150,8 @@ flutter test
 flutter build apk --release
 ```
 
-`tool/sync_server_assets.sh` must be re-run after changing anything in `server/`.
+Run `tool/sync_server_assets.sh` again after changing anything in `server/`, and `tool/build_core.sh`
+after changing anything in `core/`.
 
 #### Release signing
 
@@ -159,9 +175,13 @@ builds the APKs and publishes them as a GitHub release tagged with the version f
 
 ### Testing
 
-CI runs three kinds of checks on every change:
+CI runs these checks on every change:
 
 - `flutter analyze`, unit and widget tests (every screen in both languages, at phone size);
+- tests of the VPN core: every protocol against the real Xray, and sessions that lose their server or
+  network;
+- the **client on an Android emulator** (`tool/e2e_android.py`), driven through the interface: it has to
+  survive crashes, lost networks, dead servers and a reboot;
 - SSH integration tests against a disposable Debian 13 SSH server in Docker;
 - an **end-to-end install** on fresh Debian 12 and 13 cloud images under QEMU/KVM, with 1 vCPU and
   1 GB of RAM, plus a run with the CPU capped at 25% to mimic burstable VPS plans. The test drives the
@@ -211,9 +231,10 @@ See [SECURITY.md](SECURITY.md) for the security model and how to report a vulner
 The server installer pins the Xray and Hysteria2 install scripts to specific commits and checks
 their SHA-256 (`XRAY_INSTALLER_*` and `HY_INSTALLER_*` in `server/kitsune-setup.sh`). To move to a
 newer installer, review its diff, then update the commit in the URL and the hash together.
-The VPN binaries themselves always come from the latest upstream release.
+The VPN binaries themselves are verified against the checksums of their releases.
 
 ## License
 
 [MIT](LICENSE). Bundled fonts (Inter, Space Grotesk, JetBrains Mono) are licensed under the
-SIL Open Font License; see `app/assets/licenses/`.
+SIL Open Font License; see `app/assets/licenses/`. The client includes
+[Xray-core](https://github.com/XTLS/Xray-core) under the Mozilla Public License 2.0.
