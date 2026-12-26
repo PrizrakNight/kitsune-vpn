@@ -242,4 +242,14 @@ abstract class VpnStrings {
   String get errorUnprotected;
   String get errorUnreadable;
   String get errorDownload;
+
+  // First steps
+  String get finishSetup;
+  String get setupNeeded;
+  String get connectHere;
+  String get openVpn;
+  String get noServersTitle;
+  String get noServersText;
+  String get everythingSummary;
+  String seconds(String value);
 }

@@ -397,7 +397,7 @@ class _InstallScreenState extends State<InstallScreen> with WidgetsBindingObserv
                               ),
                             ),
                           ),
-                          if (row.seconds != null) Text('${row.seconds} s', style: TextStyles.caption),
+                          if (row.seconds != null) Text(s.vpn.seconds('${row.seconds}'), style: TextStyles.caption),
                         ],
                       ),
                     ),

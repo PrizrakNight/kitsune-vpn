@@ -663,4 +663,28 @@ class RuVpnStrings extends VpnStrings {
 
   @override
   String get errorDownload => 'Не удалось скачать. Проверьте адрес и подключение.';
+
+  @override
+  String get finishSetup => 'Завершить установку';
+
+  @override
+  String get setupNeeded => 'VPN на вашем сервере ещё не установлен';
+
+  @override
+  String get connectHere => 'Подключиться';
+
+  @override
+  String get openVpn => 'VPN включён · открыть';
+
+  @override
+  String get noServersTitle => 'Заведите свой сервер';
+
+  @override
+  String get noServersText => 'Им пользуетесь только вы: никто не видит, куда вы заходите, адрес не делят с посторонними, а Kitsune сам всё установит и проследит за защитой.';
+
+  @override
+  String get everythingSummary => 'Всё через VPN';
+
+  @override
+  String seconds(String value) => '$value с';
 }

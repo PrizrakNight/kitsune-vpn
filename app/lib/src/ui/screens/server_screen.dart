@@ -9,6 +9,7 @@ import '../../models/server_message.dart';
 import '../../services/client_manager.dart';
 import '../../services/server_access.dart';
 import '../../state/server_store.dart';
+import '../../state/vpn_store.dart';
 import '../../theme/kitsune_theme.dart';
 import '../../theme/palette.dart';
 import '../widgets/common.dart';
@@ -68,8 +69,22 @@ class _ServerScreenState extends State<ServerScreen> {
     final server = store.byId(widget.serverId);
     if (server == null) return const Scaffold();
     final summary = server.summary;
+    final vpn = VpnScope.of(context);
+    final profile = server.status == ServerStatus.ready ? vpn.ofServer(server.id) : null;
+    final isInUse = profile != null && vpn.status.isOn && vpn.status.activeId == profile.id;
 
     return Scaffold(
+      bottomNavigationBar: profile == null
+          ? null
+          : BottomActions(
+              children: [
+                FilledButton.icon(
+                  onPressed: () => vpn.openConnected(profile.id),
+                  icon: Icon(isInUse ? Icons.verified_user_outlined : Icons.power_settings_new),
+                  label: Text(isInUse ? s.vpn.openVpn : s.vpn.connectHere),
+                ),
+              ],
+            ),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _refresh,

@@ -45,15 +45,15 @@ class EnStrings extends AppStrings {
   String get onboardingTitle => 'Your own VPN\nin 3 minutes';
   @override
   String get onboardingSubtitle =>
-      'Your traffic changes its face and leaves no trace. Enter your VPS details and Kitsune sets everything up.';
+      'Kitsune sets up a VPN on your server and connects your phone to it.';
   @override
-  String get featureOwnServerTitle => 'Only your server';
+  String get featureOwnServerTitle => 'Your server or a ready config';
   @override
-  String get featureOwnServerText => 'No shared IPs, no third-party servers';
+  String get featureOwnServerText => 'Any VPS, a link or a subscription will do';
   @override
   String get featureNoLogsTitle => 'No logs';
   @override
-  String get featureNoLogsText => 'Access logging is disabled on the server';
+  String get featureNoLogsText => 'Access logging is disabled on your server';
   @override
   String get featureKeysTitle => 'Your keys stay with you';
   @override

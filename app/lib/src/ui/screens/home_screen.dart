@@ -56,6 +56,7 @@ class HomeScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 20),
+            if (servers.isEmpty) const _NoServers() else ...[
             KCard(
               color: Palette.surfaceRaised,
               padding: const EdgeInsets.all(18),
@@ -84,16 +85,56 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(height: 10),
               _ServerCard(server: server, reveal: store.revealAddresses),
             ],
+            ],
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: servers.isEmpty
+          ? null
+          : FloatingActionButton.extended(
         onPressed: () => openScreen(context, const AddServerScreen()),
         backgroundColor: Palette.accent,
         foregroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         icon: const Icon(Icons.add),
         label: Text(s.addServer, style: const TextStyle(fontWeight: FontWeight.w600)),
+      ),
+    );
+  }
+}
+
+/// Opens the installation of [server] where it was left.
+void continueSetup(BuildContext context, Server server) => openScreen(
+  context,
+  server.status == ServerStatus.installing
+      ? InstallScreen(serverId: server.id, attach: true)
+      : InstallOptionsScreen(serverId: server.id),
+);
+
+/// Explains what an own server is good for.
+class _NoServers extends StatelessWidget {
+  const _NoServers();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    return KCard(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Icon(Icons.dns_outlined, size: 40, color: Palette.link),
+          const SizedBox(height: 14),
+          Text(s.vpn.noServersTitle, textAlign: TextAlign.center, style: TextStyles.title),
+          const SizedBox(height: 8),
+          Text(s.vpn.noServersText, textAlign: TextAlign.center, style: TextStyles.body),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            onPressed: () => openScreen(context, const AddServerScreen()),
+            icon: const Icon(Icons.add),
+            label: Text(s.addServer),
+          ),
+        ],
       ),
     );
   }
@@ -180,7 +221,7 @@ class _ServerCard extends StatelessWidget {
                         )
                       : FilledButton(
                           style: _compactButton,
-                          onPressed: () => _continueSetup(context),
+                          onPressed: () => continueSetup(context, server),
                           child: Text(s.continueSetup, overflow: TextOverflow.ellipsis),
                         ),
                 ),
@@ -193,13 +234,6 @@ class _ServerCard extends StatelessWidget {
   }
 
   void _open(BuildContext context) => openScreen(context, ServerScreen(serverId: server.id));
-
-  void _continueSetup(BuildContext context) => openScreen(
-    context,
-    server.status == ServerStatus.installing
-        ? InstallScreen(serverId: server.id, attach: true)
-        : InstallOptionsScreen(serverId: server.id),
-  );
 
   Future<void> _copy(BuildContext context, ClientProfile profile) async {
     await copySensitive(configText(profile, ConfigFormat.smart));

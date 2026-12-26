@@ -664,4 +664,28 @@ class EnVpnStrings extends VpnStrings {
 
   @override
   String get errorDownload => 'Could not download. Check the address and the connection.';
+
+  @override
+  String get finishSetup => 'Finish setup';
+
+  @override
+  String get setupNeeded => 'The VPN is not installed on your server yet';
+
+  @override
+  String get connectHere => 'Connect';
+
+  @override
+  String get openVpn => 'The VPN is on · open';
+
+  @override
+  String get noServersTitle => 'Get your own server';
+
+  @override
+  String get noServersText => 'Only you use it: nobody else can see where you go, the address is not shared with strangers, and Kitsune sets everything up and keeps an eye on its protection.';
+
+  @override
+  String get everythingSummary => 'Everything through the VPN';
+
+  @override
+  String seconds(String value) => '$value s';
 }
