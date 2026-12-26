@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="connect"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/vpn_connect">
+        <intent
+            android:action="io.github.prizraknight.kitsune.CONNECT"
+            android:targetClass="io.github.prizraknight.kitsune.MainActivity"
+            android:targetPackage="io.github.prizraknight.kitsune" />
+    </shortcut>
+</shortcuts>

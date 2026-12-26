@@ -1,4 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="task_channel">Background tasks</string>
+    <string name="app_name" translatable="false">Kitsune</string>
+    <string name="vpn_channel">VPN connection</string>
+    <string name="vpn_connect">Connect</string>
+    <string name="vpn_disconnect">Disconnect</string>
+    <string name="vpn_change_server">Change server</string>
+    <string name="vpn_connected">Protected</string>
+    <string name="vpn_connecting">Connecting…</string>
+    <string name="vpn_reconnecting">Reconnecting…</string>
+    <string name="vpn_offline">No network</string>
+    <string name="vpn_failed">Could not connect</string>
+    <string name="vpn_blocked">The traffic is blocked so that nothing leaks past the VPN</string>
+    <string name="vpn_off">Off</string>
+    <string name="vpn_speed">%1$s Mbit/s</string>
 </resources>
