@@ -19,7 +19,7 @@ class RuStrings extends AppStrings {
   }
 
   @override
-  String get tagline => 'Меняй облик. Не оставляй следов.';
+  String get tagline => 'Меняйте облик. Не оставляйте следов.';
   @override
   String get cancel => 'Отмена';
   @override
@@ -52,18 +52,17 @@ class RuStrings extends AppStrings {
   @override
   String get onboardingTitle => 'Свой VPN\nза 3 минуты';
   @override
-  String get onboardingSubtitle =>
-      'Твой трафик меняет облик и не оставляет следов. Введи данные VPS — Kitsune сам всё установит.';
+  String get onboardingSubtitle => 'Kitsune установит VPN на ваш сервер и сам подключит к нему телефон.';
   @override
-  String get featureOwnServerTitle => 'Только твой сервер';
+  String get featureOwnServerTitle => 'Свой сервер или готовый конфиг';
   @override
-  String get featureOwnServerText => 'Без общих IP и чужих серверов';
+  String get featureOwnServerText => 'Подойдёт любой VPS, ссылка или подписка';
   @override
-  String get featureNoLogsTitle => 'Никаких логов';
+  String get featureNoLogsTitle => 'Без логов';
   @override
-  String get featureNoLogsText => 'Журнал посещений выключен на сервере';
+  String get featureNoLogsText => 'На вашем сервере журнал посещений выключен';
   @override
-  String get featureKeysTitle => 'Ключи остаются у тебя';
+  String get featureKeysTitle => 'Ключи остаются у вас';
   @override
   String get featureKeysText => 'Пароль — один раз, дальше только ключ';
   @override

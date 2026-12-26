@@ -10,6 +10,7 @@ import 'package:kitsune/src/services/server_access.dart';
 import 'package:kitsune/src/services/server_repository.dart';
 import 'package:kitsune/src/services/ssh_client.dart';
 import 'package:kitsune/src/state/server_store.dart';
+import 'package:kitsune/src/state/vpn_store.dart';
 import 'package:kitsune/src/theme/kitsune_theme.dart';
 import 'package:kitsune/src/ui/screens/add_server_screen.dart';
 import 'package:kitsune/src/ui/screens/fix_wizard_screen.dart';
@@ -21,6 +22,8 @@ import 'package:kitsune/src/ui/screens/security_result_screen.dart';
 import 'package:kitsune/src/ui/screens/security_screen.dart';
 import 'package:kitsune/src/ui/screens/server_screen.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'support/fake_vpn_platform.dart';
 
 class _MemoryRepository extends ServerRepository {
   _MemoryRepository(this.servers);
@@ -194,13 +197,16 @@ Future<ServerStore> _pump(WidgetTester tester, Widget screen, {required Locale l
   await tester.pumpWidget(
     StoreScope(
       store: store,
-      child: MaterialApp(
-        theme: buildKitsuneTheme(),
-        locale: locale,
-        supportedLocales: AppStrings.supportedLocales,
-        localizationsDelegates: const [AppStrings.delegate, ...GlobalMaterialLocalizations.delegates],
-        localeResolutionCallback: resolveLocale,
-        home: screen,
+      child: VpnScope(
+        store: VpnStore(platform: FakeVpnPlatform()),
+        child: MaterialApp(
+          theme: buildKitsuneTheme(),
+          locale: locale,
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [AppStrings.delegate, ...GlobalMaterialLocalizations.delegates],
+          localeResolutionCallback: resolveLocale,
+          home: screen,
+        ),
       ),
     ),
   );

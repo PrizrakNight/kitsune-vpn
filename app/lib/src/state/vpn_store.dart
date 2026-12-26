@@ -14,6 +14,10 @@ import '../services/vpn_platform.dart';
 /// One point of the speed graph, in bytes per second.
 typedef SpeedSample = ({int down, int up});
 
+/// Actions the app can be opened with; they match the constants of `MainActivity`.
+const String openServersAction = 'io.github.prizraknight.kitsune.SERVERS';
+const String connectAction = 'io.github.prizraknight.kitsune.CONNECT';
+
 /// Profiles, settings and the state of the VPN client.
 class VpnStore extends ChangeNotifier {
   VpnStore({this.platform = const VpnPlatform(), this._subscriptionClient = const SubscriptionClient()});
@@ -106,12 +110,25 @@ class VpnStore extends ChangeNotifier {
     return true;
   }
 
+  /// Profile of the own server [serverId], preferring the one in use.
+  VpnProfile? ofServer(String serverId) {
+    final own = _profiles.where((p) => p.serverId == serverId);
+    return own.where((p) => p.id == _status.activeId).firstOrNull ?? own.firstOrNull;
+  }
+
+  /// Shows the main screen connected to the profile [id].
+  void openConnected(String id) {
+    if (!_status.isOn || _status.activeId != id) setPrimary(id);
+    _opened.add(connectAction);
+  }
+
   Future<void> disconnect() {
     _reconnect?.cancel();
     return platform.stop();
   }
 
   Future<void> _start() async {
+    _reconnect?.cancel();
     final session = buildSession();
     await platform.check(session['core']! as Map<String, Object?>);
     await platform.saveSession(session);

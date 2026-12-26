@@ -90,7 +90,7 @@ class _StageRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Text('${seconds.toStringAsFixed(seconds < 10 ? 1 : 0)} s', style: TextStyles.caption),
+          Text(s.vpn.seconds(seconds.toStringAsFixed(seconds < 10 ? 1 : 0)), style: TextStyles.caption),
         ],
       ),
     );

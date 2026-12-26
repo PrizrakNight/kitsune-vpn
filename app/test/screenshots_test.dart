@@ -61,6 +61,7 @@ void main() {
       tester,
       const ServerScreen(serverId: 'ams', clients: _DemoClients()),
       servers: _servers,
+      vpn: await _ownVpn(),
     );
     await tester.pump(const Duration(seconds: 1));
     await _capture(tester, '03-server');
@@ -71,6 +72,7 @@ void main() {
       tester,
       const ServerScreen(serverId: 'ams', clients: _DemoClients()),
       servers: _servers,
+      vpn: await _ownVpn(),
     );
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('My phone'));
@@ -116,10 +118,14 @@ void main() {
     await _show(tester, const ShellScreen(resumeInstall: false), vpn: await _demoVpn());
     await _capture(tester, '08-vpn');
     await tester.tap(find.text('Servers'));
-    await tester.pump(const Duration(seconds: 1));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
     await _capture(tester, '09-swap');
     await tester.tap(find.text('Settings'));
-    await tester.pump(const Duration(seconds: 1));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
     await _capture(tester, '10-settings');
   }, skip: skip != null);
 
@@ -138,6 +144,14 @@ void main() {
 
 const Size _screen = Size(390, 844);
 const double _pixelRatio = 2;
+
+/// A client that knows the demo servers and is not connected yet.
+Future<VpnStore> _ownVpn() async {
+  final store = VpnStore(platform: FakeVpnPlatform());
+  await store.load();
+  await store.syncServers(_servers);
+  return store;
+}
 
 /// A client connected to the first of four profiles, with some traffic behind it.
 Future<VpnStore> _demoVpn() async {
@@ -164,7 +178,7 @@ Future<VpnStore> _demoVpn() async {
   store.change({
     'bypassApps': ['org.bank'],
   });
-  final status = connectedTo(ids.first);
+  final status = connectedTo(ids.first, reserves: {ids[1]: 47, ids[2]: 61});
   for (var i = 0; i < VpnStore.historyLength; i++) {
     final wave = 1 + math.sin(i / 5) * 0.5 + math.sin(i / 1.7) * 0.15;
     platform.controller.add(

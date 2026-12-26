@@ -8,7 +8,8 @@ Include the affected version, steps to reproduce and the impact you expect.
 
 ## Security model
 
-- **No backend.** The app talks only to servers the user adds, over SSH.
+- **No backend.** The app talks to the servers and subscriptions the user adds. A running VPN session
+  also opens connectivity test pages of Google and Cloudflare through the tunnel.
 - **Keys stay on the device.** The app generates an Ed25519 key per server; private keys,
   passphrases and host key fingerprints are kept in Android encrypted storage and excluded
   from backups. A password, when used, is sent once to install the key and is never stored.

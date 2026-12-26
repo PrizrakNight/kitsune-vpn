@@ -12,11 +12,18 @@ import 'common.dart';
 
 /// Round button that turns the VPN on and off and shows its phase.
 class ConnectButton extends StatefulWidget {
-  const ConnectButton({super.key, required this.phase, required this.label, required this.onPressed});
+  const ConnectButton({
+    super.key,
+    required this.phase,
+    required this.label,
+    required this.onPressed,
+    this.icon = Icons.power_settings_new,
+  });
 
   final VpnPhase phase;
   final String label;
   final VoidCallback? onPressed;
+  final IconData icon;
 
   @override
   State<ConnectButton> createState() => _ConnectButtonState();
@@ -107,10 +114,11 @@ class _ConnectButtonState extends State<ConnectButton> with SingleTickerProvider
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.power_settings_new, size: 52, color: Colors.white),
+                    Icon(widget.icon, size: 52, color: Colors.white),
                     const SizedBox(height: 8),
                     Text(
                       widget.label.toUpperCase(),
+                      textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
