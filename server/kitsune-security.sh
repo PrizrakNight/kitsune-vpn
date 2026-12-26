@@ -77,13 +77,9 @@ service_group() {
   g="$(systemctl show -p Group --value "$1" 2>/dev/null)"; [[ -n "$g" ]] && { echo "$g"; return; }
   u="$(systemctl show -p User --value "$1" 2>/dev/null)"; id -gn "${u:-root}" 2>/dev/null || echo root
 }
-# Latest release tag of GitHub repository $1, read from the release page redirect: the
-# GitHub API allows 60 anonymous requests an hour per address, which shared IPs run out of.
-latest_release() {
-  local url
-  url="$(curl -fsSIL -o /dev/null -w '%{url_effective}' --max-time 8 "https://github.com/$1/releases/latest" 2>/dev/null)" || return 0
-  [[ "$url" == */releases/tag/* ]] && printf '%s\n' "${url##*/releases/tag/}"
-}
+# The versions this app installs: tested together, so newer releases are not suggested.
+XRAY_VERSION=v26.12.22
+HY_VERSION=v2.14.1
 
 # version_older <current> <latest>: true when current is lower than latest.
 version_older() { [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n1)" == "$1" ]]; }
@@ -188,11 +184,11 @@ audit() {
   if have curl && have jq; then
     local cur latest old=()
     if [[ -x /usr/local/bin/xray ]]; then
-      cur="$(/usr/local/bin/xray version 2>/dev/null | awk 'NR==1{print $2}')"; latest="$(latest_release XTLS/Xray-core)"; latest="${latest#v}"
+      cur="$(/usr/local/bin/xray version 2>/dev/null | awk 'NR==1{print $2}')"; latest="${XRAY_VERSION#v}"
       [[ -n "$cur" && -n "$latest" ]] && version_older "$cur" "$latest" && old+=("Xray $cur -> $latest")
     fi
     if have hysteria; then
-      cur="$(hysteria version 2>/dev/null | awk '/^Version:/{print $2}')"; cur="${cur#v}"; latest="$(latest_release apernet/hysteria)"; latest="${latest#app/v}"
+      cur="$(hysteria version 2>/dev/null | awk '/^Version:/{print $2}')"; cur="${cur#v}"; latest="${HY_VERSION#v}"
       [[ -n "$cur" && -n "$latest" ]] && version_older "$cur" "$latest" && old+=("Hysteria2 $cur -> $latest")
     fi
     if (( ${#old[@]} )); then

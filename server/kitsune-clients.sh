@@ -141,12 +141,19 @@ client_json() {
       vless: $v, hysteria2: $h, subscription_url: $s, smart_json: $sj, full_json: $fj}' <<<"$c"
 }
 
+# Whether the installed Xray reads outbound servers directly from "settings" (25.9.10 and newer).
+# Newer releases accept nothing else since 26.12.22, older ones only the nested "vnext".
+xray_reads_flat() {
+  local v; v="$("${XRAY_BIN:-/usr/local/bin/xray}" version 2>/dev/null | awk 'NR==1{print $2}')"
+  [[ -z "$v" || "$(printf '%s\n' "$v" 25.9.10 | sort -V | head -n1)" == 25.9.10 ]]
+}
+
 # Full Xray client config. Phone DNS queries are captured (dns-out) and resolved over DoH inside
 # the tunnel, so the ISP can neither see nor spoof them.
 # smart: Russian sites go direct (banks, public services); full: everything through the VPN.
 xray_client_config() {
   local uuid="$1" name="$2" mode="$3"
-  jq -cn --arg remarks "Kitsune $mode | $name" --arg mode "$mode" \
+  jq -cn --arg remarks "Kitsune $mode | $name" --arg mode "$mode" --argjson nested "$(xray_reads_flat && echo false || echo true)" \
     --argjson adblock "$([[ "$ADBLOCK" == 1 ]] && echo true || echo false)" \
     --arg ip "$SERVER_IP" --argjson port "$XRAY_PORT" --arg id "$uuid" --arg sni "$SNI" \
     --arg pbk "$PUBLIC_KEY" --arg sid "$SHORT_ID" --arg path "$XHTTP_PATH" '
@@ -170,7 +177,8 @@ xray_client_config() {
     ],
     outbounds: [
       { tag: "proxy", protocol: "vless",
-        settings: { address: $ip, port: $port, id: $id, encryption: "none" },
+        settings: (if $nested then { vnext: [ { address: $ip, port: $port, users: [ { id: $id, encryption: "none" } ] } ] }
+          else { address: $ip, port: $port, id: $id, encryption: "none" } end),
         streamSettings: { network: "xhttp", xhttpSettings: { path: $path, mode: "auto" },
           security: "reality",
           realitySettings: { serverName: $sni, fingerprint: "chrome", publicKey: $pbk, password: $pbk, shortId: $sid, spiderX: "/" } } },

@@ -171,6 +171,13 @@ CI runs three kinds of checks on every change:
 Run the end-to-end test locally with `tool/e2e_vm.sh start trixie` and
 `KITSUNE_E2E=127.0.0.1:2222:kitsune-ci flutter test test/e2e_install_test.dart`.
 
+### Xray and Hysteria2 versions
+
+The installer uses the releases pinned at the top of `server/kitsune-setup.sh`, which passed the
+end-to-end tests. The **End-to-end install** workflow tries the newest releases every day; when they
+pass, raise the pins there and in `server/kitsune-security.sh`. `tool/check_versions.sh` checks that
+the generated client configs work with both older and current Xray.
+
 ### Screenshots
 
 The README screenshots are rendered from the real screens with demo data:

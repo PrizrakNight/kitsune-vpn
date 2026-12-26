@@ -38,6 +38,13 @@ NGINX_LOCAL_PORT=8443
 XRAY_BIN=/usr/local/bin/xray
 XRAY_CFG=/usr/local/etc/xray/config.json
 XRAY_CFG_NEW=/usr/local/etc/xray/config.new.json   # Xray detects the config format by extension
+# Versions that passed the end-to-end tests with the configs generated here. CI tries the newest
+# releases every day; raise these (and the copies in kitsune-security.sh) once they pass.
+# $STATE_DIR/versions.env may override them, "latest" meaning the newest release.
+XRAY_VERSION=v26.12.22
+HY_VERSION=v2.14.1
+# shellcheck disable=SC1091
+[[ -f "$STATE_DIR/versions.env" ]] && source "$STATE_DIR/versions.env"
 # Third-party installers, pinned to reviewed commits and verified before they run.
 XRAY_INSTALLER_URL=https://raw.githubusercontent.com/XTLS/Xray-install/9d3ad49a3294d4c1d042f1fb6a16360b4d1befd1/install-release.sh
 XRAY_INSTALLER_SHA256=91fd40e9b6f222b5819f3ba91f0bfb4bb8c4d425a7c0ffe9d8b155d25ed79609
@@ -394,8 +401,10 @@ step_xray_install() {
   mkdir -p "$KITSUNE_LIB"
   fetch_verified "$XRAY_INSTALLER_URL" "$XRAY_INSTALLER_SHA256" "$inst"
   chmod 700 "$inst"
-  local tag; tag="$(latest_release XTLS/Xray-core)"
-  if [[ "$tag" == v* ]]; then bash "$inst" install --version "$tag"; else bash "$inst" install; fi
+  local tag="$XRAY_VERSION"
+  [[ "$tag" == latest ]] && tag="$(latest_release XTLS/Xray-core)"
+  [[ "$tag" == v* ]] || fail download_failed "Could not find the latest Xray release." url="github.com/XTLS/Xray-core"
+  bash "$inst" install --version "$tag"
   [[ -x "$XRAY_BIN" ]] || fail xray_install_failed "Xray was not installed."
   local version; version="$("$XRAY_BIN" version 2>/dev/null | awk 'NR==1')"
   note xray_version "$version" version="$(awk '{print $2}' <<<"$version")"
@@ -633,7 +642,8 @@ step_xray_config() {
 step_hysteria() {
   local inst bin arch tag; inst="$(mktemp)"; bin="$(mktemp)"
   case "$(uname -m)" in x86_64) arch=amd64 ;; *) arch=arm64 ;; esac
-  tag="$(latest_release apernet/hysteria | sed 's|%2F|/|g')"
+  tag="app/$HY_VERSION"
+  [[ "$HY_VERSION" == latest ]] && tag="$(latest_release apernet/hysteria | sed 's|%2F|/|g')"
   [[ "$tag" == app/v* ]] || fail download_failed "Could not find the latest Hysteria2 release." url="github.com/apernet/hysteria"
   local sum; sum="$(curl -fsSL --retry 3 "https://github.com/apernet/hysteria/releases/download/$tag/hashes.txt" \
     | awk -v f="build/hysteria-linux-$arch" '$2==f{print $1}')"
@@ -788,6 +798,12 @@ add_verify() {
   case "$status" in ok) note "$code" "[OK] $text" "$@" ;; *) warnn "$code" "$text" "$@" ;; esac
 }
 
+# Rewrites the VLESS outbound of config $1 for Xray before 25.9.10, which only reads "vnext".
+nested_outbound() {
+  jq '(.outbounds[] | select(.protocol == "vless") | .settings) |=
+    {vnext: [{address, port, users: [{id, encryption}]}]}' "$1" >"$1.nested" && mv "$1.nested" "$1"
+}
+
 step_verify() {
   local bad=0 code pid cfg first uuid0 id0 pass0
   first="$(active_clients | jq -c '.[0] // empty')"
@@ -811,6 +827,7 @@ step_verify() {
     outbounds:[{protocol:"vless",settings:{address:$ip,port:$port,id:$id,encryption:"none"},
       streamSettings:{network:"xhttp",xhttpSettings:{path:$path,mode:"auto"},security:"reality",
         realitySettings:{serverName:$sni,fingerprint:"chrome",publicKey:$pbk,password:$pbk,shortId:$sid}}}]}' >"$cfg"
+  "$XRAY_BIN" run -test -c "$cfg" >/dev/null 2>&1 || nested_outbound "$cfg"
   "$XRAY_BIN" run -c "$cfg" & pid=$!
   sleep 2
   code="$(curl -s -o /dev/null --max-time 15 -w '%{http_code} %{time_total}' -x socks5h://127.0.0.1:10808 https://www.google.com/generate_204 || true)"

@@ -5,7 +5,7 @@
 #   tool/e2e_vm.sh start <bookworm|trixie>   boot the VM; SSH is forwarded to 127.0.0.1:2222
 #
 # E2E_CPUS, E2E_MEMORY (MB) and E2E_CPU_QUOTA (percent of one core, as on burstable plans)
-# size the VM like a small VPS.
+# size the VM like a small VPS. E2E_VERSIONS=latest installs the newest Xray and Hysteria2.
 #   tool/e2e_vm.sh diagnose <dir>           save the server state and logs into <dir>
 #
 # The VM accepts root with the password "kitsune-ci", as a freshly rented VPS would. A separate
@@ -43,6 +43,8 @@ write_files:
     permissions: '0600'
     content: |
       $(cat "$WORK/ci_key.pub")
+$([[ "${E2E_VERSIONS:-}" == latest ]] && printf '%s\n' '  - path: /etc/kitsune/versions.env' '    content: |' \
+  '      XRAY_VERSION=latest' '      HY_VERSION=latest')
   - path: /etc/ssh/sshd_config.d/50-ci.conf
     content: |
       PermitRootLogin yes
