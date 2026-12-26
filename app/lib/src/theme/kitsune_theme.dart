@@ -12,14 +12,14 @@ abstract final class Fonts {
 /// Text styles shared across screens.
 abstract final class TextStyles {
   static const TextStyle title = TextStyle(
-    fontFamily: Fonts.display,
+    fontFamily: Fonts.display, fontFamilyFallback: [Fonts.body],
     fontSize: 22,
     fontWeight: FontWeight.w500,
     color: Palette.text,
   );
 
   static const TextStyle headline = TextStyle(
-    fontFamily: Fonts.display,
+    fontFamily: Fonts.display, fontFamilyFallback: [Fonts.body],
     fontSize: 28,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.4,
@@ -27,7 +27,7 @@ abstract final class TextStyles {
   );
 
   static const TextStyle cardTitle = TextStyle(
-    fontFamily: Fonts.display,
+    fontFamily: Fonts.display, fontFamilyFallback: [Fonts.body],
     fontSize: 18,
     fontWeight: FontWeight.w500,
     color: Palette.text,

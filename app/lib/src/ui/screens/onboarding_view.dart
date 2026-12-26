@@ -48,7 +48,7 @@ class OnboardingView extends StatelessWidget {
                     child: const Text(
                       'KITSUNE',
                       style: TextStyle(
-                        fontFamily: Fonts.display,
+                        fontFamily: Fonts.display, fontFamilyFallback: [Fonts.body],
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 4.5,
