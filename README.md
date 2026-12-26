@@ -5,8 +5,8 @@
 <h1 align="center">Kitsune</h1>
 
 <p align="center">
-  <b>Your own VPN server, set up from your phone in a few minutes.</b><br>
-  No terminal, no accounts, no subscriptions.
+  <b>Your own VPN server and the client for it, in one Android app.</b><br>
+  Set up in a few minutes from your phone. No terminal, no accounts, no subscriptions.
 </p>
 
 <p align="center">
@@ -18,20 +18,23 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/02-servers.png" width="240" alt="Server list">
+  <img src="docs/screenshots/08-vpn.png" width="240" alt="Connected: speed, address and blocked ads">
   <img src="docs/screenshots/05-install.png" width="240" alt="Installation in progress">
-  <img src="docs/screenshots/04-config.png" width="240" alt="A config ready to copy">
+  <img src="docs/screenshots/09-swap.png" width="240" alt="List of VPNs with Swap">
 </p>
 
 Rent the cheapest VPS you can find, type its address and password into Kitsune, and tap **Install**.
-A few minutes later you have a private, censorship-resistant VPN that only you control, configs for
-every person and device you want to share it with, and a server that keeps itself patched.
+A few minutes later your phone is connected to a private, censorship-resistant VPN that only you
+control. You also get configs for every person and device you want to share it with, and a server that
+keeps itself patched.
+
+No VPS? The client works on its own too: add a config or a subscription you already have.
 
 <p align="center">
   <img src="docs/screenshots/01-welcome.png" width="240" alt="Welcome screen">
 </p>
 
-Kitsune talks only to your server. There is no Kitsune cloud, no account and no telemetry.
+There is no Kitsune cloud, no account and no telemetry.
 
 ## Get started
 
@@ -50,7 +53,7 @@ Kitsune talks only to your server. There is no Kitsune cloud, no account and no 
    provider's email (or paste an SSH key) and tap **Install VPN**. Kitsune signs in once, installs its own
    key and shows every step live. You can close the app: the installer keeps running on the server,
    and Kitsune picks up where it left off when you come back.
-4. **Connect.** Tap the big button on the **VPN** tab. For other people and devices, copy a config
+4. **Connect.** Tap **Connect** when the server is ready, or the big button on the **VPN** tab later. For other people and devices, copy a config
    and import it into Kitsune, [v2rayNG](https://github.com/2dust/v2rayNG) or any other Xray client,
    from the clipboard or by QR code.
 
@@ -63,12 +66,6 @@ updates, adds swap on servers with little memory and warns you when the provider
 with VLESS + XHTTP + REALITY: to an observer, your traffic looks like an ordinary visit to a popular
 website. A [Hysteria2](https://github.com/apernet/hysteria) backup tunnel is ready in case the main
 one is throttled.
-
-**A client that keeps you connected.** The built-in client runs apart from the app, survives network
-changes and phone restarts, and shows your speed and traffic. With **Swap**, it moves to a working
-server by itself when the current one fails or gets slow. Choose which sites and apps bypass the VPN,
-or add configs from elsewhere: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, MASQUE, SOCKS
-and HTTP links, subscriptions, QR codes and Xray configs all work.
 
 **Configs for everyone.** Make a separate config for each person or device, with an optional expiry
 (1 day, 3 days, 30 days or any date). Copy it, show it as a QR code, and revoke it at any time
@@ -89,13 +86,38 @@ cannot reconnect afterwards, so a fix can never lock you out.
   <img src="docs/screenshots/07-fix.png" width="240" alt="Fix wizard">
 </p>
 
+## Built-in VPN client
+
+You do not need another app to use your server: Kitsune connects to it by itself.
+
+- **Stays connected.** The VPN runs apart from the app. It comes back after crashes, lost networks and,
+  if you want, phone restarts.
+- **Swap.** Check several VPNs, and Kitsune moves to the fastest working one when the main one fails or
+  gets slow, then returns once it is stable.
+- **You see what happens.** Live speed, a graph, traffic by day and by server, blocked ads and your
+  address as sites see it. The speed is in the notification too, and there is a quick settings tile.
+- **Smart routing.** Local sites go directly, everything else through the VPN. Pick apps that bypass
+  it, or only those that use it, and add your own rules.
+- **Nothing leaks past it.** A kill switch, IPv6 blocking, encrypted DNS inside the tunnel and ad
+  blocking on the phone.
+- **Works with any config.** VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, MASQUE, SOCKS and
+  HTTP: from links, QR codes, files, subscriptions or Xray JSON.
+
+<p align="center">
+  <img src="docs/screenshots/11-connection.png" width="240" alt="Details of the connection with a speed graph">
+  <img src="docs/screenshots/12-routing.png" width="240" alt="Routing modes and apps">
+  <img src="docs/screenshots/10-settings.png" width="240" alt="Client settings">
+</p>
+
 ## Privacy and security
 
 - **Your keys stay on your phone.** SSH keys are generated on the device and kept in Android
   encrypted storage; a second phone gets access through an access code, never by copying keys.
 - **No connection logs.** Xray does not log connections, and the security audit offers to keep
   system logs for one day only.
-- **Only your server.** The app has no backend; it connects to your VPS over SSH and nothing else.
+- **No backend.** Kitsune connects to your servers and the subscriptions you add. While the VPN is on,
+  it also opens test pages of Google and Cloudflare through the tunnel to check that it works and to
+  show your address.
 - **Pinned and verified downloads.** Install scripts are pinned to reviewed commits and checked by
   hash; VPN binaries are verified against the release checksums.
 
@@ -115,8 +137,8 @@ app/          Flutter application (Android)
   lib/src/
     l10n/       English and Russian strings
     models/     Plain data types and parsers
-    services/   SSH, installer, security auditor
-    state/      Server store
+    services/   SSH, installer, security auditor, access to the VPN service
+    state/      Servers, VPN profiles and settings
     theme/      Palette, typography, Material theme
     ui/         Screens and widgets
   test/       Unit, widget, SSH and end-to-end tests

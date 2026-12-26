@@ -6,6 +6,9 @@ import 'palette.dart';
 abstract final class Fonts {
   static const String body = 'Inter';
   static const String display = 'SpaceGrotesk';
+
+  /// Used for the letters that [display] lacks, such as Cyrillic.
+  static const List<String> displayFallback = [body];
   static const String mono = 'JetBrainsMono';
 }
 
@@ -13,6 +16,7 @@ abstract final class Fonts {
 abstract final class TextStyles {
   static const TextStyle title = TextStyle(
     fontFamily: Fonts.display,
+    fontFamilyFallback: Fonts.displayFallback,
     fontSize: 22,
     fontWeight: FontWeight.w500,
     color: Palette.text,
@@ -20,6 +24,7 @@ abstract final class TextStyles {
 
   static const TextStyle headline = TextStyle(
     fontFamily: Fonts.display,
+    fontFamilyFallback: Fonts.displayFallback,
     fontSize: 28,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.4,
@@ -28,6 +33,7 @@ abstract final class TextStyles {
 
   static const TextStyle cardTitle = TextStyle(
     fontFamily: Fonts.display,
+    fontFamilyFallback: Fonts.displayFallback,
     fontSize: 18,
     fontWeight: FontWeight.w500,
     color: Palette.text,

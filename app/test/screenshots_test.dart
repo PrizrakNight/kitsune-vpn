@@ -61,6 +61,7 @@ void main() {
       tester,
       const ServerScreen(serverId: 'ams', clients: _DemoClients()),
       servers: _servers,
+      vpn: await _ownVpn(),
     );
     await tester.pump(const Duration(seconds: 1));
     await _capture(tester, '03-server');
@@ -71,6 +72,7 @@ void main() {
       tester,
       const ServerScreen(serverId: 'ams', clients: _DemoClients()),
       servers: _servers,
+      vpn: await _ownVpn(),
     );
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('My phone'));
@@ -138,6 +140,14 @@ void main() {
 
 const Size _screen = Size(390, 844);
 const double _pixelRatio = 2;
+
+/// A client that knows the demo servers and is not connected yet.
+Future<VpnStore> _ownVpn() async {
+  final store = VpnStore(platform: FakeVpnPlatform());
+  await store.load();
+  await store.syncServers(_servers);
+  return store;
+}
 
 /// A client connected to the first of four profiles, with some traffic behind it.
 Future<VpnStore> _demoVpn() async {

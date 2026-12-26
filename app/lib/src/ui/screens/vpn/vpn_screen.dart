@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/app_strings.dart';
+import '../../../models/server.dart';
 import '../../../models/vpn_settings.dart';
 import '../../../models/vpn_status.dart';
 import '../../../services/vpn_platform.dart';
@@ -15,6 +16,7 @@ import '../../widgets/common.dart';
 import '../../widgets/diagnostics.dart';
 import '../../widgets/visuals.dart';
 import '../../widgets/vpn_widgets.dart';
+import '../home_screen.dart';
 import 'connection_screen.dart';
 import 'import_screen.dart';
 import 'routing_screen.dart';
@@ -30,6 +32,7 @@ class VpnScreen extends StatelessWidget {
     final s = AppStrings.of(context);
     final store = VpnScope.of(context);
     final status = store.status;
+    final unfinished = store.primary == null ? unfinishedServer(StoreScope.of(context).servers) : null;
     void openDetails() => openScreen(context, const ConnectionScreen());
 
     return SafeArea(
@@ -46,7 +49,7 @@ class VpnScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 18),
-          _ServerCard(onTap: onChangeServer),
+          _ServerCard(unfinished: unfinished, onTap: onChangeServer),
           if (status.onReserve) ...[
             const SizedBox(height: 10),
             InfoBanner(icon: Icons.swap_horiz, tone: Tone.warning, text: s.vpn.onReserve(store.primary?.name ?? '')),
@@ -55,7 +58,9 @@ class VpnScreen extends StatelessWidget {
           Center(
             child: ConnectButton(
               phase: status.phase,
+              icon: unfinished == null ? Icons.power_settings_new : Icons.download_outlined,
               label: switch (status.phase) {
+                VpnPhase.off when unfinished != null => s.vpn.finishSetup,
                 VpnPhase.off => s.vpn.connect,
                 VpnPhase.connecting => s.cancel,
                 _ => s.vpn.disconnect,
@@ -83,7 +88,7 @@ class VpnScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                _Substatus(status: status),
+                _Substatus(status: status, needsSetup: unfinished != null),
               ],
             ),
           ),
@@ -131,16 +136,25 @@ String modeName(AppStrings s, RoutingMode mode) => switch (mode) {
 
 /// Describes in one line what goes past the VPN.
 String modeSummary(AppStrings s, VpnSettings settings) => switch (settings.mode) {
+  RoutingMode.smart when settings.bypassApps.isEmpty => s.vpn.modeSmartText,
+  RoutingMode.all when settings.bypassApps.isEmpty => s.vpn.everythingSummary,
   RoutingMode.smart => s.vpn.smartSummary(settings.bypassApps.length),
   RoutingMode.all => s.vpn.allSummary(settings.bypassApps.length),
   RoutingMode.apps => s.vpn.appsSummary(settings.selectedApps.length),
 };
 
+/// Own server whose installation is still to be finished, one in progress first.
+Server? unfinishedServer(List<Server> servers) {
+  final unfinished = servers.where((server) => server.status != ServerStatus.ready);
+  return unfinished.where((server) => server.status == ServerStatus.installing).firstOrNull ?? unfinished.firstOrNull;
+}
+
 /// Turns the VPN on or off, explaining the permission before Android asks for it.
 Future<void> toggleVpn(BuildContext context) async {
   final store = VpnScope.read(context);
   if (store.primary == null) {
-    openScreen(context, const ImportScreen());
+    final unfinished = unfinishedServer(StoreScope.read(context).servers);
+    unfinished == null ? openScreen(context, const ImportScreen()) : continueSetup(context, unfinished);
     return;
   }
   try {
@@ -155,7 +169,9 @@ Future<void> toggleVpn(BuildContext context) async {
 }
 
 class _ServerCard extends StatelessWidget {
-  const _ServerCard({required this.onTap});
+  const _ServerCard({required this.unfinished, required this.onTap});
+
+  final Server? unfinished;
 
   final VoidCallback onTap;
 
@@ -164,6 +180,7 @@ class _ServerCard extends StatelessWidget {
     final s = AppStrings.of(context);
     final store = VpnScope.of(context);
     final profile = store.active;
+    final server = unfinished;
     final latency = store.status.latency[profile?.id] ?? profile?.latency;
     final country = store.status.isConnected ? store.status.country : '';
     return Material(
@@ -174,7 +191,7 @@ class _ServerCard extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: onTap,
+        onTap: server == null ? onTap : () => continueSetup(context, server),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
@@ -194,7 +211,7 @@ class _ServerCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      profile?.name ?? s.vpn.noProfiles,
+                      profile?.name ?? server?.displayName ?? s.vpn.noProfiles,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Palette.text),
@@ -202,10 +219,10 @@ class _ServerCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       profile == null
-                          ? s.vpn.noProfilesHint
+                          ? (server == null ? s.vpn.noProfilesHint : s.statusNotInstalled)
                           : [
-                              profile.summary,
                               if (latency != null && latency > 0) s.vpn.milliseconds(latency),
+                              profile.summary,
                             ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -215,7 +232,7 @@ class _ServerCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Text(profile == null ? s.vpn.add : s.vpn.change, style: TextStyles.caption),
+              if (server == null) Text(profile == null ? s.vpn.add : s.vpn.change, style: TextStyles.caption),
               const Icon(Icons.chevron_right, size: 18, color: Palette.textMuted),
             ],
           ),
@@ -227,9 +244,10 @@ class _ServerCard extends StatelessWidget {
 
 /// Line under the phase: the timer and the address, or what is going on.
 class _Substatus extends StatelessWidget {
-  const _Substatus({required this.status});
+  const _Substatus({required this.status, required this.needsSetup});
 
   final VpnStatus status;
+  final bool needsSetup;
 
   @override
   Widget build(BuildContext context) {
@@ -238,7 +256,7 @@ class _Substatus extends StatelessWidget {
     final error = status.error;
     final text = switch (status.phase) {
       _ when error != null => vpnErrorText(s, error),
-      VpnPhase.off => s.vpn.offHint,
+      VpnPhase.off => needsSetup ? s.vpn.setupNeeded : s.vpn.offHint,
       VpnPhase.connecting => s.vpn.connectingHint,
       VpnPhase.offline => s.vpn.offlineHint,
       VpnPhase.reconnecting || VpnPhase.failed => s.vpn.trafficHeld,
