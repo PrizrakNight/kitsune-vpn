@@ -121,6 +121,18 @@ ThemeData buildKitsuneTheme() {
     ),
     dialogTheme: const DialogThemeData(backgroundColor: Palette.surface),
     bottomSheetTheme: const BottomSheetThemeData(backgroundColor: Palette.surface),
+    navigationBarTheme: NavigationBarThemeData(
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(color: states.contains(WidgetState.selected) ? Palette.link : Palette.textMuted),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: states.contains(WidgetState.selected) ? Palette.link : Palette.textMuted,
+        ),
+      ),
+    ),
     dividerColor: Palette.divider,
   );
 }
