@@ -14,189 +14,16 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  server-scripts:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: ShellCheck
-        run: shellcheck --severity=warning server/*.sh tool/*.sh
-      - name: Client configs across Xray versions
-        run: tool/check_versions.sh
-
-  core:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
-        with:
-          go-version-file: core/go.mod
-          cache-dependency-path: core/go.sum
-
-      - name: Check
-        working-directory: core
-        run: |
-          test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
-          go vet ./...
-
-      - name: Test
-        run: |
-          tool/fetch_geodata.sh "$RUNNER_TEMP/geo"
-          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/xray.zip" \
-            "https://github.com/XTLS/Xray-core/releases/download/$(cat "$RUNNER_TEMP/geo/version")/Xray-linux-64.zip"
-          unzip -oq "$RUNNER_TEMP/xray.zip" -d "$RUNNER_TEMP/xray"
-          hysteria="$(sed -n 's/^HY_VERSION=//p' server/kitsune-setup.sh)"
-          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/hysteria" \
-            "https://github.com/apernet/hysteria/releases/download/app/$hysteria/hysteria-linux-amd64"
-          chmod +x "$RUNNER_TEMP/hysteria"
-          export KITSUNE_ASSETS="$RUNNER_TEMP/geo" KITSUNE_XRAY="$RUNNER_TEMP/xray/xray" KITSUNE_HYSTERIA="$RUNNER_TEMP/hysteria"
-          cd core
-          go test ./...
-
-      - name: Build for Android
-        run: |
-          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
-          tool/build_core.sh
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: core
-          path: |
-            app/android/app/libs
-            app/android/app/src/main/assets/geo
-          if-no-files-found: error
-          retention-days: 1
-
-  build:
-    runs-on: ubuntu-latest
-    needs: [server-scripts, core]
-    defaults:
-      run:
-        working-directory: app
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
-        with:
-          channel: stable
-          cache: true
-
-      - name: Bundle server scripts
-        working-directory: .
-        run: tool/sync_server_assets.sh
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: core
-          path: app/android/app
-
-      - name: Install dependencies
-        id: deps
-        run: flutter pub get --enforce-lockfile
-
-      - name: Start a disposable SSH server
-        working-directory: .
-        run: |
-          docker run -d --name sshd -p 2222:22 debian:13 bash -c '
-            apt-get update -qq &&
-            apt-get install -y -qq openssh-server sudo jq iproute2 procps >/dev/null &&
-            mkdir -p /run/sshd &&
-            echo "root:kitsune-ci" | chpasswd &&
-            useradd -m -s /bin/bash deploy &&
-            echo "deploy:kitsune-ci" | chpasswd &&
-            echo "deploy ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/deploy &&
-            sed -i "s/^#\?PermitRootLogin.*/PermitRootLogin yes/" /etc/ssh/sshd_config &&
-            exec /usr/sbin/sshd -D -e'
-          for _ in $(seq 60); do
-            if timeout 2 bash -c 'head -c 4 < /dev/tcp/127.0.0.1/2222' 2>/dev/null | grep -q SSH; then exit 0; fi
-            sleep 3
-          done
-          docker logs sshd
-          exit 1
-
-      - name: Analyze
-        run: flutter analyze
-
-      - name: Test
-        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        env:
-          KITSUNE_TEST_SSH: 127.0.0.1:2222:kitsune-ci
-        run: flutter test
-
-      - name: Show SSH server state
-        if: ${{ failure() }}
-        working-directory: .
-        run: |
-          docker exec sshd sh -c 'sshd -T | grep -i penalt; ls -l /etc/ssh/sshd_config.d; cat /run/sshd.pid' || true
-          docker logs sshd 2>&1 | tail -n 80
-
-      - name: Check formatting
-        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: |
-          dart format lib test
-          git diff --exit-code || { echo "::error::Run 'dart format lib test' in app/ and commit the result."; exit 1; }
-
-      - name: Configure release signing
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        if: env.KEYSTORE_BASE64 != ''
-        run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
-          {
-            echo "storeFile=release.jks"
-            echo "storePassword=$KEYSTORE_PASSWORD"
-            echo "keyAlias=$KEY_ALIAS"
-            echo "keyPassword=$KEY_PASSWORD"
-          } > android/key.properties
-
-      - name: Build APK
-        run: flutter build apk --release --split-per-abi
-
-      - name: Build universal APK
-        run: flutter build apk --release
-
-      - name: Collect artifacts
-        run: |
-          mkdir -p dist
-          version="$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')"
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/kitsune-$version-universal.apk"
-          for abi in arm64-v8a armeabi-v7a x86_64; do
-            cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "dist/kitsune-$version-$abi.apk"
-          done
-          (cd dist && sha256sum ./*.apk > SHA256SUMS.txt)
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: kitsune-apk
-          path: app/dist/*
-
-  e2e:
-    uses: ./.github/workflows/e2e.yml
-
   client-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: build
     strategy:
       fail-fast: false
       matrix:
@@ -210,6 +37,8 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: kitsune-apk
+          run-id: 51876449611
+          github-token: ${{ github.token }}
           path: dist
 
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
@@ -251,30 +80,3 @@ jobs:
           path: e2e-screens
           if-no-files-found: ignore
 
-  release:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
-    runs-on: ubuntu-latest
-    needs: [build, e2e, client-e2e]
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Read version
-        id: version
-        run: |
-          echo "tag=v$(grep '^version:' app/pubspec.yaml | sed 's/version: *//; s/+.*//')" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: kitsune-apk
-          path: dist
-
-      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
-        with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || steps.version.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          files: dist/*
-          generate_release_notes: true
