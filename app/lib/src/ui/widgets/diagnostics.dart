@@ -97,7 +97,6 @@ class _StageRow extends StatelessWidget {
   }
 }
 
-/// Shows [error] in a snack bar, with a link to the connection diagnostics when available.
 /// Shows [error] as a red banner at the top of the screen, above open sheets and dialogs.
 ///
 /// The banner hides after a while or when tapped; "Details" opens the connection stages or

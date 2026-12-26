@@ -23,5 +23,7 @@ app/android/captures/
 app/android/local.properties
 app/android/key.properties
 app/android/app/release/
+app/android/app/libs/
+app/android/app/src/main/assets/geo/
 *.keystore
 *.jks
