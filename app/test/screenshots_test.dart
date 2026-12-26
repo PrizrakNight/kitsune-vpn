@@ -6,6 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kitsune/src/app.dart';
 import 'package:kitsune/src/l10n/app_strings.dart';
+import 'package:kitsune/src/l10n/strings_ru.dart';
+import 'package:kitsune/src/ui/screens/add_server_screen.dart';
+import 'package:kitsune/src/ui/screens/install_options_screen.dart';
+import 'package:kitsune/src/ui/screens/vpn/import_screen.dart';
 import 'package:kitsune/src/models/install_event.dart';
 import 'package:kitsune/src/models/install_options.dart';
 import 'package:kitsune/src/models/security.dart';
@@ -45,94 +49,74 @@ void main() {
     if (skip == null) await _loadFonts();
   });
 
-  testWidgets('01 welcome', (tester) async {
+  testWidgets('flow', (tester) async {
+    Future<void> settle() async {
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+    }
+
+    Future<void> shot(String name) async {
+      await settle();
+      await _capture(tester, 'flow-$name');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    const s = RuStrings();
     await _show(tester, const OnboardingView());
     await tester.pump(const Duration(seconds: 2));
-    await _capture(tester, '01-welcome');
-  }, skip: skip != null);
-
-  testWidgets('02 servers', (tester) async {
-    await _show(tester, const HomeScreen(), servers: _servers);
-    await _capture(tester, '02-servers');
-  }, skip: skip != null);
-
-  testWidgets('03 server', (tester) async {
+    await shot('01');
+    await _show(tester, const OnboardingView());
+    await tester.tap(find.text(s.whichVps));
+    await shot('02');
+    await _show(tester, const AddServerScreen());
+    await shot('03');
+    final fresh = [_server('n', '203.0.113.24', '203.0.113.24', ServerStatus.added)];
+    await _show(tester, const InstallOptionsScreen(serverId: 'n'), servers: fresh);
+    await shot('04');
+    await _show(
+      tester,
+      const InstallScreen(serverId: 'n', attach: true, access: _DemoAccess(), installer: _DemoInstaller()),
+      servers: fresh,
+    );
+    await shot('05');
     await _show(
       tester,
       const ServerScreen(serverId: 'ams', clients: _DemoClients()),
       servers: _servers,
     );
-    await tester.pump(const Duration(seconds: 1));
-    await _capture(tester, '03-server');
-  }, skip: skip != null);
+    await shot('06');
 
-  testWidgets('04 config', (tester) async {
-    await _show(
-      tester,
-      const ServerScreen(serverId: 'ams', clients: _DemoClients()),
-      servers: _servers,
-    );
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.text('My phone'));
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
+    Future<VpnStore> store(List<String> names, {bool on = false}) async {
+      final platform = _FlowPlatform();
+      final store = VpnStore(platform: platform);
+      await store.load();
+      final ids = store.add([for (final name in names) vpnFields(name)]);
+      if (on) platform.controller.add(connectedTo(ids.first));
+      return store;
     }
-    await _capture(tester, '04-config');
-  }, skip: skip != null);
 
-  testWidgets('05 install', (tester) async {
+    const own = ['Amsterdam · XHTTP', 'Amsterdam · Hysteria2'];
+    await _show(tester, const ShellScreen(resumeInstall: false), vpn: await store(own));
+    await shot('07');
+    await _show(tester, const ShellScreen(resumeInstall: false), vpn: await store(own, on: true));
+    await shot('08');
+    await _show(tester, const ImportScreen(), vpn: await store(const []));
+    await shot('09');
     await _show(
       tester,
-      const InstallScreen(serverId: 'hel', attach: true, access: _DemoAccess(), installer: _DemoInstaller()),
-      servers: _servers,
+      const ImportScreen(text: 'vless://8f2c1d…e41@198.51.100.7:443?type=xhttp&security=reality&sni=www.microsoft.com#Друг'),
+      vpn: await store(const []),
     );
-    await tester.pump(const Duration(seconds: 1));
-    await _capture(tester, '05-install');
-  }, skip: skip != null);
-
-  testWidgets('06 security', (tester) async {
-    await _show(
-      tester,
-      const SecurityScreen(serverId: 'ams', auditor: _DemoAuditor()),
-      servers: _servers,
-    );
-    for (var i = 0; i < 40; i++) {
-      await tester.pump(const Duration(milliseconds: 200));
-    }
-    await _capture(tester, '06-security');
-  }, skip: skip != null);
-
-  testWidgets('07 fix', (tester) async {
-    await _show(
-      tester,
-      FixWizardScreen(serverId: 'ams', report: _report, auditor: const _DemoAuditor()),
-      servers: _servers,
-    );
-    await tester.pump(const Duration(seconds: 1));
-    await _capture(tester, '07-fix');
-  }, skip: skip != null);
-
-  testWidgets('08 vpn', (tester) async {
-    await _show(tester, const ShellScreen(resumeInstall: false), vpn: await _demoVpn());
-    await _capture(tester, '08-vpn');
-    await tester.tap(find.text('Servers'));
-    await tester.pump(const Duration(seconds: 1));
-    await _capture(tester, '09-swap');
-    await tester.tap(find.text('Settings'));
-    await tester.pump(const Duration(seconds: 1));
-    await _capture(tester, '10-settings');
-  }, skip: skip != null);
-
-  testWidgets('11 connection', (tester) async {
-    await _show(tester, const ConnectionScreen(), vpn: await _demoVpn());
-    await _capture(tester, '11-connection');
-    await tester.pump(const Duration(seconds: 1));
-  }, skip: skip != null);
-
-  testWidgets('12 routing', (tester) async {
-    await _show(tester, const RoutingScreen(), vpn: await _demoVpn());
-    await tester.pump(const Duration(seconds: 1));
-    await _capture(tester, '12-routing');
+    await shot('10');
+    await _show(tester, const ShellScreen(resumeInstall: false), vpn: await store(const ['Друг'], on: true));
+    await shot('11');
+    await _show(tester, const ShellScreen(resumeInstall: false), servers: fresh, vpn: await store(const []));
+    await shot('12');
+    await _show(tester, const ShellScreen(resumeInstall: false), servers: fresh, vpn: await store(const []));
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('VPN')));
+    await shot('13');
   }, skip: skip != null);
 }
 
@@ -197,7 +181,7 @@ Future<void> _show(WidgetTester tester, Widget screen, {List<Server> servers = c
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: buildKitsuneTheme(),
-          locale: const Locale('en'),
+          locale: const Locale('ru'),
           supportedLocales: AppStrings.supportedLocales,
           localizationsDelegates: const [AppStrings.delegate, ...GlobalMaterialLocalizations.delegates],
           localeResolutionCallback: resolveLocale,
@@ -424,3 +408,10 @@ final _report = SecurityReport.fromJson({
     _check('time_sync', 'system'),
   ],
 });
+
+class _FlowPlatform extends FakeVpnPlatform {
+  @override
+  Future<ImportResult> import(String text) async => text.startsWith('vless://')
+      ? ImportResult([vpnFields('Друг', address: '198.51.100.7')], 0)
+      : const ImportResult([], 0);
+}
