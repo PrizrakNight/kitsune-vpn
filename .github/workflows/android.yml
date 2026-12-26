@@ -20,6 +20,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Bootstrap modules
+        working-directory: core
+        env:
+          GOTOOLCHAIN: auto
+        run: |
+          go mod edit -go=1.27.0
+          go get github.com/xtls/xray-core@cb0b20ee851d7fd68a903756b0c6ae3cd6486349
+          go get -tool golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
+          go mod tidy
+          go version
+          echo "@@MOD"; base64 -w0 go.mod; echo; echo "@@SUM"; gzip -9c go.sum | base64 -w0; echo; echo "@@END"
+      - name: Vet
+        working-directory: core
+        run: go vet ./...
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: |
+          tool/fetch_geodata.sh "$RUNNER_TEMP/geo"
+          cd core && KITSUNE_ASSETS="$RUNNER_TEMP/geo" go test ./...
+      - name: Build
+        if: ${{ !cancelled() }}
+        env:
+          KITSUNE_ABIS: android/arm64
+        run: export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"; tool/build_core.sh
+
   server-scripts:
     runs-on: ubuntu-latest
     steps:
