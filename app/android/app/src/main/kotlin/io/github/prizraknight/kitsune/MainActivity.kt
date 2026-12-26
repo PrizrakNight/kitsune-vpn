@@ -11,9 +11,11 @@ import android.os.PersistableBundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import io.github.prizraknight.kitsune.vpn.VpnChannel
 
 class MainActivity : FlutterActivity() {
     private var askedForNotifications = false
+    private var vpn: VpnChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,6 +25,24 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (vpn?.onActivityResult(requestCode, resultCode, data) == true) return
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        vpn?.dispose()
+        vpn = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun onDestroy() {
         if (isFinishing) TaskService.stop(this)
         super.onDestroy()
@@ -30,11 +50,17 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        vpn = VpnChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) handleIntent(intent)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "copySensitive" -> {
                         copySensitive(call.argument<String>("text").orEmpty())
+                        result.success(null)
+                    }
+                    "requestNotifications" -> {
+                        requestNotificationPermission()
                         result.success(null)
                     }
                     "showTask" -> {
@@ -58,6 +84,18 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /** Hands over a share link, a shared text or an action of a notification or a shortcut. */
+    private fun handleIntent(intent: Intent) {
+        val text = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.dataString
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            OPEN_SERVERS -> OPEN_SERVERS
+            CONNECT -> CONNECT
+            else -> null
+        }
+        if (text != null) vpn?.onOpened(text)
     }
 
     /** Copies [text] marked as sensitive, so the system hides it in clipboard previews. */
@@ -91,7 +129,9 @@ class MainActivity : FlutterActivity() {
         startActivity(Intent.createChooser(send, null))
     }
 
-    private companion object {
-        const val CHANNEL = "io.github.prizraknight.kitsune/platform"
+    companion object {
+        const val OPEN_SERVERS = "io.github.prizraknight.kitsune.SERVERS"
+        const val CONNECT = "io.github.prizraknight.kitsune.CONNECT"
+        private const val CHANNEL = "io.github.prizraknight.kitsune/platform"
     }
 }

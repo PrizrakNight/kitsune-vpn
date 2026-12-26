@@ -1,9 +1,14 @@
 import '../services/connection_probe.dart';
 import 'app_strings.dart';
+import 'vpn_strings.dart';
+import 'vpn_strings_ru.dart';
 
 /// Russian strings.
 class RuStrings extends AppStrings {
   const RuStrings();
+
+  @override
+  VpnStrings get vpn => const RuVpnStrings();
 
   static String _plural(int n, String one, String few, String many) {
     final mod10 = n % 10;
