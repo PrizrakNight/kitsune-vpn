@@ -114,8 +114,20 @@ latest_release() {
 }
 
 fetch_verified() {
-  curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$3" "$1" || fail download_failed "Could not download $1" url="$1"
-  echo "$2  $3" | sha256sum --check --status || { rm -f "$3"; fail checksum_mismatch "Checksum mismatch for $1" url="$1"; }
+  local attempt url="$1" mirror
+  mirror="$(sed -E 's|^https://raw\.githubusercontent\.com/([^/]+/[^/]+)/([^/]+)/|https://cdn.jsdelivr.net/gh/\1@\2/|' <<<"$1")"
+  for attempt in 1 2 3 4 5 6; do
+    if curl -fsSL --proto '=https' --tlsv1.2 --max-time 60 -o "$3" "$url"; then
+      echo "$2  $3" | sha256sum --check --status && return 0
+      rm -f "$3"
+      fail checksum_mismatch "Checksum mismatch for $url" url="$url"
+    fi
+    (( attempt == 6 )) && break
+    echo "download failed (attempt $attempt of 6); trying again in $((attempt * 2)) s"
+    sleep $((attempt * 2))
+    [[ "$url" == "$1" ]] && url="$mirror" || url="$1"
+  done
+  fail download_failed "Could not download $1" url="$1"
 }
 # service_group <unit>: group a systemd service runs as.
 service_group() {
