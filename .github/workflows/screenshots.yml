@@ -35,8 +35,9 @@ jobs:
           KITSUNE_SCREENSHOTS: '1'
         run: flutter test --update-goldens test/screenshots_test.dart
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: screenshots
-          path: docs/screenshots
-          retention-days: 14
+      - name: Dump
+        run: |
+          for f in ../docs/screenshots/*.png; do
+            b=$(base64 -w0 "$f"); n=${#b}; i=0
+            while [ $i -lt $n ]; do echo "@@PNG $(basename "$f") ${b:$i:50000}"; i=$((i+50000)); done
+          done
