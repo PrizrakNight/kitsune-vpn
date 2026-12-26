@@ -1,9 +1,14 @@
 import '../services/connection_probe.dart';
 import 'app_strings.dart';
+import 'vpn_strings.dart';
+import 'vpn_strings_en.dart';
 
 /// English strings.
 class EnStrings extends AppStrings {
   const EnStrings();
+
+  @override
+  VpnStrings get vpn => const EnVpnStrings();
 
   @override
   String get tagline => 'Change your face. Leave no trace.';
